@@ -51,6 +51,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"customers": {
+                  Row: {
+                    "code": string,"contact_email": string | null,"created_at": string,"id": string,"importance": number,"name": string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"importance"?: number,"name"?: string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Update: {
+                    "code"?: string,"contact_email"?: string | null,"created_at"?: string,"id"?: string,"importance"?: number,"name"?: string | null,"workspace"?: Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"notification_reads": {
                   Row: {
                     "notification_id": number,"read_at": string,"user_id": string
@@ -103,6 +117,60 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"order_lines": {
+                  Row: {
+                    "created_at": string,"description": string | null,"id": string,"line_no": number,"order_id": string,"quantity": number,"sku": string,"unit": string | null,"unit_price": number | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"line_no": number,"order_id": string,"quantity": number,"sku": string,"unit"?: string | null,"unit_price"?: number | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"line_no"?: number,"order_id"?: string,"quantity"?: number,"sku"?: string,"unit"?: string | null,"unit_price"?: number | null,"workspace"?: Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_lines_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"orders": {
+                  Row: {
+                    "consignee": string | null,"created_at": string,"currency": string | null,"customer_id": string | null,"destination": string | null,"due_date": string | null,"id": string,"late_penalty": boolean,"order_ref": string,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "consignee"?: string | null,"created_at"?: string,"currency"?: string | null,"customer_id"?: string | null,"destination"?: string | null,"due_date"?: string | null,"id"?: string,"late_penalty"?: boolean,"order_ref": string,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Update: {
+                    "consignee"?: string | null,"created_at"?: string,"currency"?: string | null,"customer_id"?: string | null,"destination"?: string | null,"due_date"?: string | null,"id"?: string,"late_penalty"?: boolean,"order_ref"?: string,"workspace"?: Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "orders_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"products": {
+                  Row: {
+                    "created_at": string,"description": string | null,"id": string,"sku": string,"unit": string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"sku": string,"unit"?: string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"sku"?: string,"unit"?: string | null,"workspace"?: Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"disabled": boolean,"display_name": string,"id": string,"lang": string,"notify_activity": boolean,"notify_planning": boolean,"role": Database["public"]['Enums']["app_role"],"text_size": string,"theme": string,"weekly_email": boolean,"workspace": Database["public"]['Enums']["workspace_kind"]
@@ -117,13 +185,30 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"sites": {
+                  Row: {
+                    "code": string,"country": string | null,"created_at": string,"id": string,"name": string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"country"?: string | null,"created_at"?: string,"id"?: string,"name"?: string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Update: {
+                    "code"?: string,"country"?: string | null,"created_at"?: string,"id"?: string,"name"?: string | null,"workspace"?: Database["public"]['Enums']["workspace_kind"]
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "log_action":
+            "import_master_data":
+{ Args: { "kind": string,"rows": Json }; Returns: Json
+                           },
+"log_action":
 { Args: { "action": string,"effective": string,"feature": string,"object": string,"original": string,"reason": string,"view": string }; Returns: number
                            }
           }
