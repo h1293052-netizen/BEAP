@@ -12,7 +12,6 @@
   }
   body {
     margin: 0;
-    min-width: 1180px;
     min-height: 100vh;
   }
   button,
@@ -2787,4 +2786,38 @@ td small {
   .readiness-layout {
     grid-template-columns: 1fr;
   }
+}
+
+.skeleton {
+  background: var(--border);
+  border-radius: 8px;
+  margin-bottom: 10px;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+.error-state {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 20px;
+  border: 1px solid var(--red);
+  border-radius: 10px;
+  background: var(--red-soft);
+  color: var(--ink);
+}
+.error-state h3 {
+  margin: 0;
+  color: var(--red);
+}
+.error-state p {
+  margin: 0;
+  color: var(--muted);
 }
