@@ -207,35 +207,35 @@ The user wants the most attention on 6C and on system-wide features, and to fini
 | Weeks | Phase |
 | --- | --- |
 | 1–2 | Phase 1: foundation, plus the system-wide groundwork: AI budget limit, design polish basics, phone layout |
-| 3–4 | Phase 2: 6B for real, plus its advanced features (18.1). Koda can start using 6B at the end of week 4. |
-| 5–7 | Phase 3: 6C for real, plus its advanced features (18.2). Three weeks, the largest phase. |
+| 3–4 | Phase 2: 6B for real, plus its advanced features (14.1). Koda can start using 6B at the end of week 4. |
+| 5–7 | Phase 3: 6C for real, plus its advanced features (14.2). Three weeks, the largest phase. |
 | 7–8 | Phase 4: pilot readiness, weekly summary email, then whatever is left of the buffer for changes |
 
 Because of the advanced features, the buffer is now a few days rather than a full week. If Koda drops 6C, weeks 5–7 go to system-wide polish and 6B accuracy.
 
-## 18. Advanced features (chosen by the user)
+## 14. Advanced features (chosen by the user)
 
-### 18.1 6B
+### 14.1 6B
 
 - **Sort a mixed pile of files.** Uploading many files at once is allowed. After extraction, each document is placed in a shipment using its order reference (with SKU and quantity as a fallback when the reference is missing or unclear). If nothing matches, a new shipment is suggested. Staff see the proposed grouping and can drag documents between shipments before confirming.
 - **Show the exact spot.** For PDFs that contain text, the quoted source text is found in the PDF's text layer and highlighted on the page (PDF.js). For scans and photos, Claude is asked for a rough area of the page, which is shown as a highlight box marked "approximate". If neither works, the quote is shown on its own. Opening an issue jumps straight to its highlight.
 - **Learn each customer's layout.** Each confirmed correction is saved against the customer and document type (field, wrong value, right value, source quote). The next extraction for that customer gets the latest relevant corrections added to its instructions, up to a set size. The accuracy check (section 12) compares accuracy before and after this is switched on, per customer. This is evidence for the File AI comparison.
 - **Keyboard-first review.** Split screen with the document on the left and fields on the right. Enter confirms a field and moves to the next, Shift+Enter goes back, E edits, the up/down arrow keys move between fields, and ] jumps to the next document. A short help panel lists the keys. Confidence is shown as a colour on each field (green high, amber review, red missing or unreadable).
 
-### 18.2 6C
+### 14.2 6C
 
 - **Batch slip scanning.** A warehouse or planning user photographs a stack of slips one after another (phone camera, or several images at once). Each slip is read (work order, material, quantity, confidence). The screen shows a running total per material, slips that couldn't be read go to a "needs a person" list, and nothing is issued until the totals are confirmed. Confirmed totals create or update requisitions. Each slip photo is kept as evidence.
 - **Plan with a range, not one rate.** For each material, usage history gives a wastage distribution: typical (median) and bad batch (90th percentile), shown with the number of lots behind it. Requirements show the gross need at both levels. The planner chooses which level to plan to, and the supervisor approves it as part of the wastage-rate version. With fewer than 5 lots of history, the screen says "not enough history", and the approved manual rate is used. This covers the board example: "planned 6 legs, real range 3–6".
 - **Suggested safety stock.** For each material: safety stock = z × standard deviation of daily usage × square root of the lead time in days, plus a share for wastage variation, with z set for a 95% service level (adjustable). Daily usage comes from issued requisitions and usage records. It's always labelled as a suggestion, shows the inputs and how much history it rests on, and is approved by the planning supervisor before it counts in shortages. It respects Koda's caution: specialised timber used for only one order never gets a suggestion.
 - **Phone layout for warehouse staff**: stock counts, slip scanning and requisition issuing work well on a phone, with large tap areas.
 
-### 18.3 Whole system
+### 14.3 Whole system
 
 - **Monthly AI budget limit.** Admin sets a monthly budget in SGD. Alerts go to admin and department heads at 50%, 80% and 100%. At 100%, AI reading pauses and staff can still enter values by hand, unless admin raises the limit. The dashboard shows the current month's spend against the budget.
 - **Weekly summary email.** Every Monday at 08:00 Singapore time, each department head gets their department's hours saved, AI cost, open issues or shortages, and items waiting for approval, in their chosen language. It's sent by a scheduled server function through a transactional email service (builder's choice, e.g. Resend), and users can unsubscribe in settings.
 - **Design polish everywhere.** Keep the prototype's calm green look and both themes. Add proper loading skeletons, empty and error screens, live-update animations when someone else changes data (stock, approvals), focus states visible from the keyboard, and colour contrast meeting the WCAG AA accessibility standard.
 
-## 14. Decided by the user
+## 15. Decided by the user
 
 - Rebuild to a real-world standard: frontend, backend, interface and calculations.
 - First customer: Koda (one company).
@@ -245,10 +245,10 @@ Because of the advanced features, the buffer is now a few days rather than a ful
 - Deadline about 8 weeks from now, and the user wants to finish earlier to leave time for improvements.
 - The system will be sold to Koda, and Koda covers hosting and AI costs after the sale.
 
-## 15. My calls (open to correction)
+## 16. My calls (open to correction)
 
 - Build in the order: foundation → 6B → 6C → pilot readiness.
-- The advanced features in section 18, with the details as written there (the user chose the features and I filled in the details).
+- The advanced features in section 14, with the details as written there (the user chose the features and I filled in the details).
 - Clarification emails open in the user's own email app and aren't sent by the server.
 - Live and Demo workspaces are kept in one database.
 - The stale stock limit defaults to 3 days.
@@ -260,11 +260,11 @@ Because of the advanced features, the buffer is now a few days rather than a ful
 - Accounts: the team creates the Supabase and Anthropic accounts for development and the pilot. They move to Koda (Supabase project transfer, a new Anthropic key under Koda's account) once the sale is agreed. Development runs on the free tier, and the pilot uses Supabase Pro (about US$25 a month) so it doesn't pause and has backups.
 - Stock carries a site (factory) from the start, because adding it later touches every 6C table (builder check, Q8).
 
-## 16. Left to the builder
+## 17. Left to the builder
 
 The exact component breakdown, the translation library, state management details, the hosting provider (Vercel or Cloudflare Pages), the database schema details beyond the entities above, and the visual polish, as long as it stays faithful to the prototype's look.
 
-## 17. Open questions
+## 18. Open questions
 
 - Monthly document volume and current manual hours (waiting on Caroline). This only affects the cost report, not the build.
 - Whether 6C is confirmed. This decides what weeks 5–6 are spent on.
