@@ -2830,14 +2830,7 @@ td small {
   color: var(--muted);
 }
 
-/* App shell: locked nav items, popovers, status screens */
-.nav-section a.locked {
-  color: #8ea398;
-}
-.nav-section a .locked-link-icon {
-  margin-left: auto;
-  color: inherit;
-}
+/* App shell: popovers, status screens */
 .brand {
   text-decoration: none;
 }

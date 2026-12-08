@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
+import { useExplicitSignOut } from "./explicitSignOut";
 import { useUnreadCount } from "../features/notifications/useUnreadCount";
 import { useT } from "../i18n";
 import { usePreferences, type TextSize } from "../prefs/PreferencesProvider";
 import { Icon } from "../ui";
 import {
-  accessTooltipKey,
   canAccess,
   pathFor,
-  requiredRoleFor,
   roleLabels,
   viewForPath,
   viewTitles,
@@ -26,7 +25,7 @@ type NavSection = {
   groups?: Array<{ label: string; items: NavItem[] }>;
 };
 
-/** The prototype's `navSections` (src/App.tsx:2707), plus Data import for admins. */
+/** The prototype's `navSections` (src/App.tsx:2707), plus Data import (admin only). */
 const navSections: NavSection[] = [
   { label: "Dashboard", icon: "home", items: [["Dashboard", "dashboard"]] },
   {
@@ -77,8 +76,22 @@ const navSections: NavSection[] = [
   },
 ];
 
-/** Shown only to roles that can open them; everything else is shown locked. */
-const hiddenUnlessAllowed: View[] = ["import"];
+/**
+ * The prototype's `visibleNavSections` (src/App.tsx:2754): drop items the role
+ * can't open, then empty groups, then empty sections.
+ */
+export function visibleNavSections(role: AppRole): NavSection[] {
+  const allowed = (items: NavItem[]) => items.filter(([, view]) => canAccess(role, view));
+  return navSections
+    .map((section) => ({
+      ...section,
+      items: section.items && allowed(section.items),
+      groups: section.groups
+        ?.map((g) => ({ ...g, items: allowed(g.items) }))
+        .filter((g) => g.items.length > 0),
+    }))
+    .filter((s) => (s.items?.length ?? 0) > 0 || (s.groups?.length ?? 0) > 0);
+}
 
 const supportIcon: Partial<Record<View, string>> = {
   notifications: "bell",
@@ -122,7 +135,8 @@ function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, close: ()
 
 export function AppShell() {
   const t = useT();
-  const { profile, signOut } = useAuth();
+  const { profile } = useAuth();
+  const signOut = useExplicitSignOut();
   const { lang, theme, textSize, update } = usePreferences();
   const unread = useUnreadCount();
   const location = useLocation();
@@ -156,12 +170,7 @@ export function AppShell() {
     return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  const tooltip = (view: View) =>
-    t(accessTooltipKey, { role: t(roleLabels[requiredRoleFor(view)]) });
-
   const renderItem = ([label, view]: NavItem, section: NavSection) => {
-    const allowed = canAccess(role, view);
-    if (!allowed && hiddenUnlessAllowed.includes(view)) return null;
     const isRoot = section.label === "Dashboard";
     const isSupport = section.label === "Support";
     return (
@@ -169,22 +178,14 @@ export function AppShell() {
         key={view}
         to={pathFor(view)}
         end={view === "dashboard"}
-        title={allowed ? undefined : tooltip(view)}
         className={({ isActive }) =>
-          [isActive ? "active" : "", isRoot ? "root-link" : "", allowed ? "" : "locked"]
-            .filter(Boolean)
-            .join(" ")
+          [isActive ? "active" : "", isRoot ? "root-link" : ""].filter(Boolean).join(" ")
         }
       >
         {isRoot && <Icon name="home" />}
         {isSupport && <Icon name={supportIcon[view] ?? "log"} />}
         <span>{t(label)}</span>
         {view === "notifications" && unread > 0 && <em>{unread}</em>}
-        {!allowed && (
-          <span className="locked-link-icon">
-            <Icon name="lock" size={14} />
-          </span>
-        )}
       </NavLink>
     );
   };
@@ -206,7 +207,7 @@ export function AppShell() {
           </div>
         )}
         <nav aria-label={t("Main menu")}>
-          {navSections.map((section) => {
+          {visibleNavSections(role).map((section) => {
             const isExpanded = expanded[section.label] ?? true;
             return (
               <div className="nav-section" key={section.label}>

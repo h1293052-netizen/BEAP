@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 import { Button, Card, Icon } from "../ui";
 import { useT } from "../i18n";
 import { usePreferences } from "../prefs/PreferencesProvider";
@@ -24,8 +24,7 @@ const safeNext = (next: string | null) =>
 export function LoginPage() {
   const t = useT();
   const { lang, theme, update } = usePreferences();
-  const { signIn } = useAuth();
-  const navigate = useNavigate();
+  const { signIn, status } = useAuth();
   const [params] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,11 +50,13 @@ export function LoginPage() {
         setErrors({ form: "Could not sign in right now. Try again." });
       else if (error === "disabled")
         setErrors({ form: "Your account is disabled. Contact your administrator." });
-      else navigate(safeNext(params.get("next")), { replace: true });
+      // On success status becomes "signedIn" and the redirect below takes over.
     } finally {
       setBusy(false);
     }
   };
+
+  if (status === "signedIn") return <Navigate to={safeNext(params.get("next"))} replace />;
 
   return (
     <div className={`app ${theme} login-shell`}>

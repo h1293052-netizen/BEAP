@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createBrowserRouter, RouterProvider } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const state = {
@@ -82,6 +82,11 @@ const signInAs = (role: string, display_name?: string, extra?: Record<string, un
   h.state.profile = profileFor(role, display_name, extra);
 };
 
+const initialWidth = window.innerWidth;
+afterEach(() => {
+  window.innerWidth = initialWidth;
+});
+
 beforeEach(() => {
   h.state.session = null;
   h.state.profile = null;
@@ -137,6 +142,23 @@ describe("RequireAuth", () => {
   });
 });
 
+describe("LoginPage when already signed in", () => {
+  it("redirects to a safe next", async () => {
+    signInAs("planner");
+    renderAt("/login?next=%2Fplanning%2Fstock");
+    await screen.findByRole("heading", { name: "Stock" });
+    expect(window.location.pathname).toBe("/planning/stock");
+    expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
+  });
+
+  it("falls back to / for a missing or unsafe next", async () => {
+    signInAs("planner");
+    renderAt("/login?next=%2F%2Fevil.example");
+    await screen.findByRole("heading", { name: "Dashboard" });
+    expect(window.location.pathname).toBe("/");
+  });
+});
+
 describe("RequireView", () => {
   it("shows the lock screen naming Shipping head and stays on /approvals", async () => {
     signInAs("planner");
@@ -174,29 +196,98 @@ describe("RequireView", () => {
 });
 
 describe("AppShell", () => {
-  it("locks sidebar items the role can't open, with the access tooltip", async () => {
-    signInAs("planner");
+  // The prototype's visibleNavSections (src/App.tsx:2754) for each role.
+  const visibleNav: Array<[string, string, string[]]> = [
+    [
+      "shipping_staff",
+      "Grace",
+      ["Dashboard", "Shipments & Documents", "Cross-check", "Notifications", "Audit Logs"],
+    ],
+    [
+      "shipping_head",
+      "Mr Lim",
+      [
+        "Dashboard",
+        "Shipments & Documents",
+        "Cross-check",
+        "Approvals",
+        "Notifications",
+        "Audit Logs",
+      ],
+    ],
+    [
+      "planner",
+      "Minh",
+      [
+        "Dashboard",
+        "Stock",
+        "Material requirements",
+        "Shortages",
+        "Production priorities",
+        "Purchase suggestions",
+        "Production usage",
+        "Material requisitions",
+        "Production readiness",
+        "Notifications",
+      ],
+    ],
+    [
+      "planning_supervisor",
+      "Mai",
+      [
+        "Dashboard",
+        "Stock",
+        "Material requirements",
+        "Shortages",
+        "Production priorities",
+        "Purchase suggestions",
+        "Production usage",
+        "Wastage rates",
+        "Material requisitions",
+        "Production readiness",
+        "Wastage report",
+        "Notifications",
+        "Audit Logs",
+      ],
+    ],
+    ["warehouse", "Lan", ["Dashboard", "Stock", "Material requisitions", "Notifications"]],
+    ["admin", "Ada Admin", ["Dashboard", "Notifications", "Audit Logs", "Data import"]],
+  ];
+
+  for (const [role, name, expected] of visibleNav) {
+    it(`shows ${role} only the sidebar items the role can open`, async () => {
+      signInAs(role, name);
+      const { container } = renderAt("/");
+      await screen.findByRole("heading", { name: "Dashboard" });
+      const nav = screen.getByRole("navigation");
+      expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(expected);
+      expect(nav.querySelector(".locked-link-icon")).toBeNull();
+      const aside = container.querySelector("aside.sidebar") as HTMLElement;
+      expect(within(aside).getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    });
+  }
+
+  it("hides whole sections and groups with nothing to open", async () => {
+    signInAs("warehouse", "Lan");
     renderAt("/");
     await screen.findByRole("heading", { name: "Dashboard" });
     const nav = screen.getByRole("navigation");
-    const approvals = within(nav).getByRole("link", { name: /Approvals/ });
-    expect(approvals).toHaveAttribute("title", "Sign in as Shipping head to open this.");
-    expect(approvals.querySelector(".locked-link-icon")).not.toBeNull();
-    const stock = within(nav).getByRole("link", { name: /Stock/ });
-    expect(stock).not.toHaveAttribute("title");
-    expect(stock.querySelector(".locked-link-icon")).toBeNull();
-    expect(within(nav).queryByRole("link", { name: /Data import/ })).toBeNull();
+    expect(within(nav).queryByText("AI Document Checking")).toBeNull();
+    expect(within(nav).getByText("Material Planning")).toBeInTheDocument();
+    expect(within(nav).getByText("Stock & planning")).toBeInTheDocument();
+    expect(within(nav).getByText("Usage & readiness")).toBeInTheDocument();
   });
 
-  it("shows Data import to admins", async () => {
+  it("links Data import to /admin/import for admins", async () => {
     signInAs("admin", "Ada Admin");
     renderAt("/");
     await screen.findByRole("heading", { name: "Dashboard" });
     const nav = screen.getByRole("navigation");
-    const link = within(nav).getByRole("link", { name: /Data import/ });
-    expect(link).toHaveAttribute("href", "/admin/import");
-    expect(link).not.toHaveAttribute("title");
-    expect(within(nav).getByRole("link", { name: /Audit Logs/ })).not.toHaveAttribute("title");
+    expect(within(nav).getByRole("link", { name: /Data import/ })).toHaveAttribute(
+      "href",
+      "/admin/import",
+    );
+    expect(within(nav).queryByText("Material Planning")).toBeNull();
   });
 
   it("opens the sidebar drawer from the menu button", async () => {
@@ -227,6 +318,8 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     await screen.findByRole("heading", { name: "Sign in" });
     expect(h.auth.signOut).toHaveBeenCalled();
+    // An explicit sign-out does not carry the previous user's page forward.
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/login"));
   });
 
   it("offers four text sizes and a language switch", async () => {

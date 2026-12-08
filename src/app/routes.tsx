@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useCallback, useRef, type ReactNode } from "react";
 import { Navigate, useLocation, type RouteObject } from "react-router";
 import { AccountDisabled, AuthError, useAuth } from "../auth/AuthProvider";
 import { LoginPage } from "../auth/LoginPage";
@@ -6,6 +6,7 @@ import { usePreferences } from "../prefs/PreferencesProvider";
 import { Skeleton } from "../ui";
 import { allViews, canAccess, viewPaths, type View } from "./access";
 import { AppShell } from "./AppShell";
+import { ExplicitSignOutContext } from "./explicitSignOut";
 import { LockedView } from "./LockedView";
 import { PlaceholderPage } from "./PlaceholderPage";
 
@@ -21,11 +22,17 @@ function StatusScreen({ children }: { children: ReactNode }) {
 /**
  * Gate for every signed-in route. While the session loads it shows a skeleton;
  * a signed-out user (including one whose session just ended) goes to
- * `/login?next=<current path + search>`.
+ * `/login?next=<current path + search>`. An explicit sign-out (via
+ * `useExplicitSignOut`) goes to plain `/login` instead.
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, signOut } = useAuth();
   const location = useLocation();
+  const explicit = useRef(false);
+  const explicitSignOut = useCallback(async () => {
+    explicit.current = true;
+    await signOut();
+  }, [signOut]);
   if (status === "loading")
     return (
       <StatusScreen>
@@ -45,10 +52,15 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </StatusScreen>
     );
   if (status === "signedOut") {
+    if (explicit.current) return <Navigate to="/login" replace />;
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
   }
-  return <>{children}</>;
+  return (
+    <ExplicitSignOutContext.Provider value={explicitSignOut}>
+      {children}
+    </ExplicitSignOutContext.Provider>
+  );
 }
 
 /** Renders `children` only if the signed-in role may open `view`; otherwise the lock screen, in place. */
