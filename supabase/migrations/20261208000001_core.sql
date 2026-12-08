@@ -56,7 +56,14 @@ create table public.audit_log (
   effective text,
   reason text,
   view text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Bound row size on an append-only table.
+  constraint audit_log_short_text_len check (
+    length(feature) <= 200 and length(object) <= 200 and length(action) <= 200 and length(view) <= 200
+  ),
+  constraint audit_log_long_text_len check (
+    length(original) <= 2000 and length(effective) <= 2000 and length(reason) <= 2000
+  )
 );
 
 create index audit_log_workspace_created_idx on public.audit_log (workspace, created_at desc);
@@ -67,6 +74,9 @@ create table public.notifications (
   workspace public.workspace_kind not null,
   recipient_role public.app_role,
   recipient_id uuid references public.profiles (id) on delete cascade,
+  -- Who created it. Browser inserts always record the caller (default plus
+  -- policy check); null only for rows written by the server (seed, service role).
+  sender_id uuid default auth.uid() references public.profiles (id) on delete set null,
   source text,
   object text,
   issue text,
@@ -156,6 +166,22 @@ grant execute on function
   app.has_role(public.app_role[])
 to authenticated, service_role;
 
+-- True when the given profile is in the signed-in user's workspace. Security
+-- definer so non-admins can address colleagues whose profiles they cannot
+-- read; returns false alike for unknown ids and other workspaces.
+create function app.is_workspace_member(target uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = target and p.workspace = app.current_workspace()
+  )
+$$;
+
+revoke all on function app.is_workspace_member(uuid) from public;
+grant execute on function app.is_workspace_member(uuid) to authenticated, service_role;
+
 -- ---------------------------------------------------------------------------
 -- Browser-callable procedures (public schema)
 -- ---------------------------------------------------------------------------
@@ -207,6 +233,10 @@ grant execute on function public.log_action(text, text, text, text, text, text, 
 revoke all on table
   public.profiles, public.app_settings, public.audit_log,
   public.notifications, public.notification_reads
+from anon, authenticated;
+
+-- Identity sequences are used implicitly by inserts; nobody needs them directly.
+revoke all on sequence public.audit_log_id_seq, public.notifications_id_seq
 from anon, authenticated;
 
 grant select on table public.profiles to authenticated;
@@ -290,6 +320,8 @@ create policy notifications_insert on public.notifications
   with check (
     (select app.is_active())
     and workspace = (select app.current_workspace())
+    and sender_id = (select auth.uid())
+    and (recipient_id is null or app.is_workspace_member(recipient_id))
   );
 
 -- notification_reads: own rows only, for notifications the caller can see.

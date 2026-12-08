@@ -2,7 +2,7 @@
 -- Personas are simulated with `set local role` + `request.jwt.claims`; everything
 -- runs inside one transaction that is rolled back at the end.
 begin;
-select plan(31);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the migration owner)
@@ -37,6 +37,14 @@ insert into public.notifications (workspace, recipient_role, recipient_id, sourc
   ('demo', null, '11111111-1111-1111-1111-111111111111', 'System', 'SO-1024', 'for grace', 'documents'),
   ('live', null, null, 'System', 'SO-9', 'live broadcast', 'dashboard');
 
+-- Id of the role-targeted notification, for a read-marker test as grace (who cannot see it).
+do $$
+begin
+  perform set_config('test.heads_notification_id',
+    (select id::text from public.notifications where issue = 'for heads'), true);
+end
+$$;
+
 -- ---------------------------------------------------------------------------
 -- grace (demo, shipping_staff)
 -- ---------------------------------------------------------------------------
@@ -65,6 +73,9 @@ select lives_ok($$insert into public.notification_reads (notification_id, user_i
 select throws_ok($$insert into public.notification_reads (notification_id, user_id)
   select id, '22222222-2222-2222-2222-222222222222' from public.notifications where issue = 'broadcast'$$,
   '42501', null, 'cannot mark a notification read for someone else');
+select throws_ok($$insert into public.notification_reads (notification_id)
+  values (current_setting('test.heads_notification_id')::bigint)$$,
+  '42501', null, 'cannot mark read a notification addressed to another role');
 
 -- ---------------------------------------------------------------------------
 -- lim (demo, shipping_head)
@@ -104,6 +115,34 @@ select is((select count(*) from public.notifications)::int, 0, 'disabled user se
 select is((select count(*) from public.audit_log)::int, 0, 'disabled user sees no audit rows');
 select throws_ok($$select public.log_action('Account','dis@test.local','Signed in',null,null,null,'dashboard')$$,
   '42501', null, 'disabled user cannot write to the audit log');
+select throws_ok($$insert into public.notifications (workspace, source, object, issue, view)
+  values ('demo', 'Test', 'SO-1024', 'from dis', 'dashboard')$$,
+  '42501', null, 'disabled user cannot create notifications');
+
+-- ---------------------------------------------------------------------------
+-- grace writes (after the read checks above, so their counts are unaffected)
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select lives_ok($$insert into public.notifications (workspace, source, object, issue, view)
+  values ('demo', 'Test', 'SO-1024', 'grace broadcast', 'dashboard')$$,
+  'active user can create a notification in own workspace');
+select throws_ok($$insert into public.notifications (workspace, source, object, issue, view)
+  values ('live', 'Test', 'SO-1024', 'cross workspace', 'dashboard')$$,
+  '42501', null, 'cannot create a notification in another workspace');
+select lives_ok($$insert into public.notifications (workspace, recipient_id, source, object, issue, view)
+  values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'SO-1024', 'grace to lim', 'approvals')$$,
+  'can address a notification to a profile in own workspace');
+select throws_ok($$insert into public.notifications (workspace, recipient_id, source, object, issue, view)
+  values ('demo', '55555555-5555-5555-5555-555555555555', 'Test', 'SO-1024', 'grace to live1', 'dashboard')$$,
+  '42501', null, 'cannot address a notification to a profile in another workspace');
+select throws_ok($$insert into public.notifications (workspace, sender_id, source, object, issue, view)
+  values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'SO-1024', 'spoofed', 'dashboard')$$,
+  '42501', null, 'cannot set the notification sender');
+select throws_ok($$select public.log_action('AI Document Checking','SO-1024','Test',null,null,repeat('x', 2001),'documents')$$,
+  '23514', null, 'oversized audit reason is rejected');
 
 -- ---------------------------------------------------------------------------
 -- anon
@@ -126,6 +165,11 @@ select is(
      from public.audit_log where object = 'SO-1024'),
   'demo|11111111-1111-1111-1111-111111111111|Grace|shipping_staff',
   'log_action takes workspace, id, name and role from the caller profile');
+select is(
+  (select string_agg(format('%s:%s', issue, sender_id), ',' order by id)
+     from public.notifications where issue in ('grace broadcast', 'grace to lim')),
+  'grace broadcast:11111111-1111-1111-1111-111111111111,grace to lim:11111111-1111-1111-1111-111111111111',
+  'notification sender is recorded from the caller');
 select throws_ok($$update public.audit_log set action = 'x'$$, 'P0001', 'audit_log is append-only',
   'table owner cannot update audit_log (trigger)');
 select throws_ok($$delete from public.audit_log$$, 'P0001', 'audit_log is append-only',
@@ -143,9 +187,18 @@ select is(
   0, 'every security definer function pins search_path to empty');
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r'
-      and has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))::int,
-  0, 'anon has no privileges on public tables');
+    where n.nspname = 'public' and c.relkind in ('r', 'S')
+      and case c.relkind
+            when 'r' then has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            else has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE')
+          end)::int,
+  0, 'anon has no privileges on public tables or sequences');
+select is(
+  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'S'
+      and case when c.relkind = 'S'
+            then has_sequence_privilege('authenticated', c.oid, 'USAGE,SELECT,UPDATE') end)::int,
+  0, 'authenticated has no direct privileges on public sequences');
 
 select * from finish();
 rollback;

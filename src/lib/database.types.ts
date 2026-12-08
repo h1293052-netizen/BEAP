@@ -79,19 +79,25 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "created_at": string,"id": number,"issue": string | null,"object": string | null,"recipient_id": string | null,"recipient_role": Database["public"]['Enums']["app_role"] | null,"source": string | null,"view": string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                    "created_at": string,"id": number,"issue": string | null,"object": string | null,"recipient_id": string | null,"recipient_role": Database["public"]['Enums']["app_role"] | null,"sender_id": string | null,"source": string | null,"view": string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: never,"issue"?: string | null,"object"?: string | null,"recipient_id"?: string | null,"recipient_role"?: Database["public"]['Enums']["app_role"] | null,"source"?: string | null,"view"?: string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
+                    "created_at"?: string,"id"?: never,"issue"?: string | null,"object"?: string | null,"recipient_id"?: string | null,"recipient_role"?: Database["public"]['Enums']["app_role"] | null,"sender_id"?: string | null,"source"?: string | null,"view"?: string | null,"workspace": Database["public"]['Enums']["workspace_kind"]
                   }
                   Update: {
-                    "created_at"?: string,"id"?: never,"issue"?: string | null,"object"?: string | null,"recipient_id"?: string | null,"recipient_role"?: Database["public"]['Enums']["app_role"] | null,"source"?: string | null,"view"?: string | null,"workspace"?: Database["public"]['Enums']["workspace_kind"]
+                    "created_at"?: string,"id"?: never,"issue"?: string | null,"object"?: string | null,"recipient_id"?: string | null,"recipient_role"?: Database["public"]['Enums']["app_role"] | null,"sender_id"?: string | null,"source"?: string | null,"view"?: string | null,"workspace"?: Database["public"]['Enums']["workspace_kind"]
                   }
                   Relationships: [
                     {
       foreignKeyName: "notifications_recipient_id_fkey"
       columns: ["recipient_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_sender_id_fkey"
+      columns: ["sender_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
