@@ -24,4 +24,8 @@ export const vi: Record<string, string> = {
   Close: "Đóng",
   "Account disabled": "Tài khoản đã bị vô hiệu hóa",
   "Your account is disabled. Contact your administrator.": "Tài khoản của bạn đã bị vô hiệu hóa. Hãy liên hệ quản trị viên.",
+  "Could not load your account": "Không thể tải tài khoản của bạn",
+  "Check your connection and try again.": "Hãy kiểm tra kết nối và thử lại.",
+  "Could not sign in right now. Try again.": "Hiện chưa thể đăng nhập. Hãy thử lại.",
+  "Could not save your preferences.": "Không thể lưu tùy chọn của bạn.",
 };

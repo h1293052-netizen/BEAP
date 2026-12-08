@@ -20,4 +20,8 @@ export const en: Record<string, string> = {
   Close: "Close",
   "Account disabled": "Account disabled",
   "Your account is disabled. Contact your administrator.": "Your account is disabled. Contact your administrator.",
+  "Could not load your account": "Could not load your account",
+  "Check your connection and try again.": "Check your connection and try again.",
+  "Could not sign in right now. Try again.": "Could not sign in right now. Try again.",
+  "Could not save your preferences.": "Could not save your preferences.",
 };

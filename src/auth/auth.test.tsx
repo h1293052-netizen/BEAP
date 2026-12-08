@@ -9,6 +9,8 @@ const h = vi.hoisted(() => {
     profile: null as null | Record<string, unknown>,
     signInError: null as null | { message: string },
     listener: null as null | ((event: string, session: unknown) => void),
+    profileError: false,
+    gate: null as null | Promise<void>,
   };
   const auth = {
     getSession: vi.fn(async () => ({ data: { session: state.session } })),
@@ -31,8 +33,11 @@ const h = vi.hoisted(() => {
     const chain: Record<string, unknown> = {};
     chain.select = () => chain;
     chain.eq = () => chain;
-    chain.single = async () => ({ data: state.profile, error: null });
-    chain.maybeSingle = chain.single;
+    chain.maybeSingle = async () => {
+      if (state.gate) await state.gate;
+      if (state.profileError) return { data: null, error: { message: "network" } };
+      return { data: state.profile, error: null };
+    };
     chain.update = () => chain;
     return chain;
   });
@@ -44,7 +49,7 @@ vi.mock("../lib/supabase", () => ({
 }));
 
 import { PreferencesProvider } from "../prefs/PreferencesProvider";
-import { AccountDisabled, AuthProvider, useAuth } from "./AuthProvider";
+import { AccountDisabled, AuthError, AuthProvider, useAuth } from "./AuthProvider";
 import { LoginPage } from "./LoginPage";
 
 const baseProfile = {
@@ -99,6 +104,8 @@ beforeEach(() => {
   h.state.profile = { ...baseProfile };
   h.state.signInError = null;
   h.state.listener = null;
+  h.state.profileError = false;
+  h.state.gate = null;
   localStorage.clear();
   vi.clearAllMocks();
 });
@@ -196,5 +203,42 @@ describe("AuthProvider", () => {
       h.state.listener?.("SIGNED_OUT", null);
     });
     expect(screen.getByTestId("status")).toHaveTextContent("signedOut");
+  });
+
+  it("ignores a late profile fetch that resolves after SIGNED_OUT", async () => {
+    let release!: () => void;
+    h.state.gate = new Promise<void>((r) => (release = r));
+    h.state.session = { user: { id: "u1", email: "grace@kodaflow.demo" } };
+    render(
+      <AuthProvider>
+        <Status />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(h.auth.getSession).toHaveBeenCalled());
+    await act(async () => {
+      h.state.listener?.("SIGNED_OUT", null);
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("signedOut");
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("signedOut");
+  });
+
+  it("exposes status error (not signedOut) when the profile query fails, and retries", async () => {
+    h.state.session = { user: { id: "u1", email: "grace@kodaflow.demo" } };
+    h.state.profileError = true;
+    render(
+      <AuthProvider>
+        <Status />
+        <AuthError />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("error"));
+    expect(screen.getByText("Could not load your account")).toBeInTheDocument();
+    h.state.profileError = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("signedIn"));
   });
 });

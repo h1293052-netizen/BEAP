@@ -47,6 +47,8 @@ export function LoginPage() {
     try {
       const { error } = await signIn(value, password);
       if (error === "invalid") setErrors({ form: "Email or password is incorrect." });
+      else if (error === "unavailable")
+        setErrors({ form: "Could not sign in right now. Try again." });
       else if (error === "disabled")
         setErrors({ form: "Your account is disabled. Contact your administrator." });
       else navigate(safeNext(params.get("next")), { replace: true });

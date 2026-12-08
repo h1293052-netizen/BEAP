@@ -23,7 +23,8 @@ export type Prefs = {
   notifyPlanning: boolean;
   weeklyEmail: boolean;
 };
-export type PreferencesValue = Prefs & { update(patch: Partial<Prefs>): Promise<void> };
+export type PreferencesValue = Prefs & { /** Never rejects: on failure the change is rolled back, onError is called and {error} returned. */
+  update(patch: Partial<Prefs>): Promise<{ error?: Error }> };
 
 export const TEXT_SCALES: Record<TextSize, number> = {
   small: 0.9,
@@ -68,8 +69,15 @@ export function usePreferences(): PreferencesValue {
   return v;
 }
 
-export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const { profile } = useAuth();
+export function PreferencesProvider({
+  children,
+  onError,
+}: {
+  children: ReactNode;
+  /** Called when saving fails (e.g. show a toast). */
+  onError?: (error: Error) => void;
+}) {
+  const { profile, setProfile } = useAuth();
   const [prefs, setPrefs] = useState<Prefs>(readLocal);
 
   // Follow the signed-in profile; fall back to the stored signed-out prefs.
@@ -97,22 +105,30 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [prefs.theme, prefs.textSize]);
 
   const update = useCallback(
-    async (patch: Partial<Prefs>) => {
+    async (patch: Partial<Prefs>): Promise<{ error?: Error }> => {
+      const previous = prefs;
       setPrefs((p) => ({ ...p, ...patch }));
-      if (profile) {
-        const row: Database["public"]["Tables"]["profiles"]["Update"] = {};
-        for (const [k, v] of Object.entries(patch))
-          (row as Record<string, unknown>)[COLUMN[k as keyof Prefs]] = v;
-        const { error } = await supabase
-          .from("profiles")
-          .update(row)
-          .eq("id", profile.id);
-        if (error) throw error;
-      } else {
+      if (!profile) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readLocal(), ...patch }));
+        return {};
+      }
+      const row: Database["public"]["Tables"]["profiles"]["Update"] = {};
+      for (const [k, v] of Object.entries(patch))
+        (row as Record<string, unknown>)[COLUMN[k as keyof Prefs]] = v;
+      try {
+        const { error } = await supabase.from("profiles").update(row).eq("id", profile.id);
+        if (error) throw error;
+        // Keep the provider-owned profile in step so a later profile load cannot revert it.
+        setProfile({ ...profile, ...row } as typeof profile);
+        return {};
+      } catch (e) {
+        setPrefs(previous);
+        const err = e instanceof Error ? e : new Error("Could not save preferences");
+        onError?.(err);
+        return { error: err };
       }
     },
-    [profile],
+    [prefs, profile, setProfile, onError],
   );
 
   const value = useMemo(() => ({ ...prefs, update }), [prefs, update]);
