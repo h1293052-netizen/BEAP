@@ -1,18 +1,20 @@
 -- Master data schema and admin import (Task 6).
 begin;
-select plan(23);
+select plan(39);
 
 insert into auth.users (id, email, aud, role) values
   ('11111111-1111-1111-1111-111111111111', 'grace@test.local', 'authenticated', 'authenticated'),
   ('33333333-3333-3333-3333-333333333333', 'admin1@test.local', 'authenticated', 'authenticated'),
   ('55555555-5555-5555-5555-555555555555', 'live1@test.local', 'authenticated', 'authenticated'),
-  ('66666666-6666-6666-6666-666666666666', 'admin2@test.local', 'authenticated', 'authenticated');
+  ('66666666-6666-6666-6666-666666666666', 'admin2@test.local', 'authenticated', 'authenticated'),
+  ('77777777-7777-7777-7777-777777777777', 'demoadmin@test.local', 'authenticated', 'authenticated');
 
 insert into public.profiles (id, workspace, display_name, role, disabled) values
   ('11111111-1111-1111-1111-111111111111', 'demo', 'Grace', 'shipping_staff', false),
   ('33333333-3333-3333-3333-333333333333', 'live', 'Admin One', 'admin', false),
   ('55555555-5555-5555-5555-555555555555', 'live', 'Live One', 'shipping_staff', false),
-  ('66666666-6666-6666-6666-666666666666', 'live', 'Admin Two', 'admin', true);
+  ('66666666-6666-6666-6666-666666666666', 'live', 'Admin Two', 'admin', true),
+  ('77777777-7777-7777-7777-777777777777', 'demo', 'Demo Admin', 'admin', false);
 
 -- ---------------------------------------------------------------------------
 -- admin1 (live admin)
@@ -60,6 +62,46 @@ select throws_ok($$insert into public.products (workspace, sku) values ('live', 
   '42501', null, 'no direct insert');
 select throws_ok($$update public.products set description = 'x'$$, '42501', null, 'no direct update');
 
+-- Required fields
+select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","sku":"A-200","quantity":1}]'::jsonb)$$,
+  '22023', 'row 1: customer_code is required', 'order needs customer_code');
+select throws_ok($$select public.import_master_data('products', '[{"sku":"P9","unit":"pcs"}]'::jsonb)$$,
+  '22023', 'row 1: description is required', 'product needs description');
+select throws_ok($$select public.import_master_data('products', '[{"sku":"P9","description":"d"}]'::jsonb)$$,
+  '22023', 'row 1: unit is required', 'product needs unit');
+select throws_ok($$select public.import_master_data('customers', '[{"code":"C9"}]'::jsonb)$$,
+  '22023', 'row 1: name is required', 'customer needs name');
+
+-- Row-level type checks (state here: 2 orders, 2 order lines)
+select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1},{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":"abc"}]'::jsonb)$$,
+  '22023', 'row 2: quantity must be a positive number (up to 9 digits and 3 decimals)', 'bad quantity');
+select is((select count(*) from public.orders)::int || '/' || (select count(*) from public.order_lines)::int,
+  '2/2', 'nothing written after: bad quantity');
+select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"due_date":"2026-02-30"}]'::jsonb)$$,
+  '22023', 'row 1: due_date must be a date as YYYY-MM-DD', 'bad due date');
+select is((select count(*) from public.orders)::int || '/' || (select count(*) from public.order_lines)::int,
+  '2/2', 'nothing written after: bad due date');
+select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"currency":"sgd"}]'::jsonb)$$,
+  '22023', 'row 1: currency must be a 3-letter uppercase code', 'bad currency');
+select is((select count(*) from public.orders)::int || '/' || (select count(*) from public.order_lines)::int,
+  '2/2', 'nothing written after: bad currency');
+select throws_ok($$select public.import_master_data('orders', '[
+  {"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"destination":"Hanoi"},
+  {"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"destination":"Saigon"}]'::jsonb)$$,
+  '22023', 'row 2: order SO-9 has conflicting destination', 'conflicting header values rejected');
+select throws_ok($$select public.import_master_data('orders', '[
+  {"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"line_no":1},
+  {"order_ref":"SO-9","customer_code":"C1","sku":"A-201","quantity":1,"line_no":1}]'::jsonb)$$,
+  '22023', 'row 1: order SO-9 has a duplicate line_no 1', 'duplicate line_no rejected');
+
+-- Performance: 10,000 lines (5,000 orders) within the API statement timeout
+set local statement_timeout = '8s';
+select lives_ok($$select public.import_master_data('orders', (
+  select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
+    'sku', 'A-200', 'quantity', 1, 'unit', 'box'))
+  from generate_series(1, 10000) g))$$, '10,000-row orders import finishes within 8s');
+set local statement_timeout = 0;
+
 -- ---------------------------------------------------------------------------
 -- live1 (live shipping staff)
 -- ---------------------------------------------------------------------------
@@ -88,6 +130,21 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 select is((select count(*) from public.products)::int, 0, 'demo user cannot see live products');
+
+-- ---------------------------------------------------------------------------
+-- demoadmin (demo admin) cannot reach live data
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","role":"authenticated"}';
+select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-1","customer_code":"C1","sku":"A-200","quantity":1}]'::jsonb)$$,
+  '22023', 'row 1: unknown customer code C1', 'demo admin cannot resolve a live customer code');
+select lives_ok($$select public.import_master_data('customers', '[{"code":"C1","name":"Demo Acme"}]'::jsonb);
+  select public.import_master_data('orders', '[{"order_ref":"SO-1","customer_code":"C1","sku":"A-200","quantity":7}]'::jsonb)$$,
+  'demo admin can create an order with the same ref in the demo workspace');
+reset role;
+select is((select count(*) from public.order_lines l join public.orders o on o.id = l.order_id
+  where o.order_ref = 'SO-1' and o.workspace = 'live')::int, 1, 'live order lines untouched by demo import');
 
 -- ---------------------------------------------------------------------------
 -- anon
