@@ -200,12 +200,27 @@ Note that 6C may be dropped by Koda. Phase 3 begins only once that is confirmed,
 | 3. 6C for real (if confirmed) | Materials, BOM, stock with live updates, counts on phone, usage, wastage versions, requirements, shortages, purchases, requisitions with slip scanning, priorities, readiness, report | Same planning flows on real data, and the live count shows up for a second user within 2 seconds. |
 | 4. Pilot readiness | Hours-saved report and CSV export, admin user management, AI accuracy check, deployment, short user guide (EN/VI) | Koda staff can be invited and use it unsupervised. |
 
+### Timeline (deadline about 8 weeks out, early February 2027)
+
+The user wants to finish early, so there's time left to improve the system.
+
+| Weeks | Phase |
+| --- | --- |
+| 1–2 | Phase 1: foundation |
+| 3–4 | Phase 2: 6B for real. Koda can start using 6B at the end of week 4. |
+| 5–6 | Phase 3: 6C (if confirmed; otherwise this time goes to 6B polish and accuracy) |
+| 7 | Phase 4: pilot readiness |
+| 8 | Buffer for changes and improvements from pilot feedback |
+
 ## 14. Decided by the user
 
 - Rebuild to a real-world standard: frontend, backend, interface and calculations.
 - First customer: Koda (one company).
 - Koda staff use it on real documents for a pilot (option b).
 - Approach 1: React + Supabase + Claude.
+- Koda agrees that documents are sent to Anthropic's Claude API for reading.
+- Deadline about 8 weeks from now, and the user wants to finish earlier to leave time for improvements.
+- The system will be sold to Koda, and Koda covers hosting and AI costs after the sale.
 
 ## 15. My calls (open to correction)
 
@@ -218,6 +233,7 @@ Note that 6C may be dropped by Koda. Phase 3 begins only once that is confirmed,
 - Shipments carry their own lines, defaulting to the whole order (builder check, Q2).
 - Koda runs the system day to day through simple admin screens: invite and disable staff, spreadsheet import with column mapping, baseline minutes, hourly cost and exchange rate. Model prices live in a config table the team updates (builder check, Q4).
 - Prompts and import mappings are built against the prototype's sample templates first, then tuned when Koda's anonymised samples arrive. The importer lets you map columns, so an unknown NAV export format doesn't block it (builder check, Q5).
+- Accounts: the team creates the Supabase and Anthropic accounts for development and the pilot. They move to Koda (Supabase project transfer, a new Anthropic key under Koda's account) once the sale is agreed. Development runs on the free tier, and the pilot uses Supabase Pro (about US$25 a month) so it doesn't pause and has backups.
 - Stock carries a site (factory) from the start, because adding it later touches every 6C table (builder check, Q8).
 
 ## 16. Left to the builder
@@ -226,7 +242,5 @@ The exact component breakdown, the translation library, state management details
 
 ## 17. Open questions
 
-- The deadline and the pilot dates.
-- Who pays for hosting and Claude usage, and whose accounts they sit under.
-- Monthly document volume and current manual hours (waiting on Caroline).
-- Whether 6C is confirmed.
+- Monthly document volume and current manual hours (waiting on Caroline). This only affects the cost report, not the build.
+- Whether 6C is confirmed. This decides what weeks 5–6 are spent on.
