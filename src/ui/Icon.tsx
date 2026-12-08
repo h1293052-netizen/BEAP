@@ -21,6 +21,7 @@ export const Icon = ({ name, size = 18 }: { name: string; size?: number }) => {
     upload: "M12 16V4m0 0 5 5m-5-5L7 9 M4 20h16",
     eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12m10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
     lock: "M7 10V7a5 5 0 0 1 10 0v3 M5 10h14v11H5z",
+    menu: "M4 6h16 M4 12h16 M4 18h16",
   };
   return (
     <svg

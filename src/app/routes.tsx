@@ -1,0 +1,84 @@
+import type { ReactNode } from "react";
+import { Navigate, useLocation, type RouteObject } from "react-router";
+import { AccountDisabled, AuthError, useAuth } from "../auth/AuthProvider";
+import { LoginPage } from "../auth/LoginPage";
+import { usePreferences } from "../prefs/PreferencesProvider";
+import { Skeleton } from "../ui";
+import { allViews, canAccess, viewPaths, type View } from "./access";
+import { AppShell } from "./AppShell";
+import { LockedView } from "./LockedView";
+import { PlaceholderPage } from "./PlaceholderPage";
+
+function StatusScreen({ children }: { children: ReactNode }) {
+  const { theme } = usePreferences();
+  return (
+    <div className={`app ${theme === "dark" ? "dark" : ""} login-shell`}>
+      <div className="status-screen">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Gate for every signed-in route. While the session loads it shows a skeleton;
+ * a signed-out user (including one whose session just ended) goes to
+ * `/login?next=<current path + search>`.
+ */
+export function RequireAuth({ children }: { children: ReactNode }) {
+  const { status } = useAuth();
+  const location = useLocation();
+  if (status === "loading")
+    return (
+      <StatusScreen>
+        <Skeleton lines={4} height={18} />
+      </StatusScreen>
+    );
+  if (status === "disabled")
+    return (
+      <StatusScreen>
+        <AccountDisabled />
+      </StatusScreen>
+    );
+  if (status === "error")
+    return (
+      <StatusScreen>
+        <AuthError />
+      </StatusScreen>
+    );
+  if (status === "signedOut") {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  return <>{children}</>;
+}
+
+/** Renders `children` only if the signed-in role may open `view`; otherwise the lock screen, in place. */
+export function RequireView({ view, children }: { view: View; children: ReactNode }) {
+  const { profile } = useAuth();
+  if (!profile || !canAccess(profile.role, view)) return <LockedView view={view} />;
+  return <>{children}</>;
+}
+
+/** Until the real screens move in (Tasks 10–12), every view renders a placeholder. */
+const pageFor = (view: View): ReactNode => <PlaceholderPage view={view} />;
+
+export const appRoutes: RouteObject[] = [
+  { path: "/login", element: <LoginPage /> },
+  {
+    element: (
+      <RequireAuth>
+        <AppShell />
+      </RequireAuth>
+    ),
+    children: [
+      ...allViews.map((view) => ({
+        path: viewPaths[view],
+        element: (
+          <RequireView view={view} key={view}>
+            {pageFor(view)}
+          </RequireView>
+        ),
+      })),
+      { path: "*", element: <Navigate to="/" replace /> },
+    ],
+  },
+];

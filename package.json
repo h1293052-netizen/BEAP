@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "@tanstack/react-query": "^5.108.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^8.5.3"

@@ -28,4 +28,16 @@ export const vi: Record<string, string> = {
   "Check your connection and try again.": "Hãy kiểm tra kết nối và thử lại.",
   "Could not sign in right now. Try again.": "Hiện chưa thể đăng nhập. Hãy thử lại.",
   "Could not save your preferences.": "Không thể lưu tùy chọn của bạn.",
+  "Sign in as {role} to open this.": "Đăng nhập với vai trò {role} để mở trang này.",
+  Administrator: "Quản trị viên",
+  "Data import": "Nhập dữ liệu",
+  "Not set up yet": "Chưa được thiết lập",
+  "This page will be available in a later update.": "Trang này sẽ có trong bản cập nhật sau.",
+  "Open menu": "Mở menu",
+  "Main menu": "Menu chính",
+  "Koda · Go to Dashboard": "Koda · Về Tổng quan",
+  Demo: "Demo",
+  "Language: {lang}": "Ngôn ngữ: {lang}",
+  "Shipping staff prepared the {orderRef} review, so someone independent has to approve it. The Shipping head makes the approval decision.":
+    "Nhân viên vận chuyển đã chuẩn bị rà soát {orderRef}, nên cần một người độc lập phê duyệt. Trưởng bộ phận vận chuyển là người ra quyết định phê duyệt.",
 };
