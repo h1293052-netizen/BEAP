@@ -22,4 +22,6 @@ export const vi: Record<string, string> = {
   "Usage & readiness": "Sử dụng & sẵn sàng",
   Retry: "Thử lại",
   Close: "Đóng",
+  "Account disabled": "Tài khoản đã bị vô hiệu hóa",
+  "Your account is disabled. Contact your administrator.": "Tài khoản của bạn đã bị vô hiệu hóa. Hãy liên hệ quản trị viên.",
 };

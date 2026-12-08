@@ -18,4 +18,6 @@ export const en: Record<string, string> = {
   Settings: "Settings",
   Retry: "Retry",
   Close: "Close",
+  "Account disabled": "Account disabled",
+  "Your account is disabled. Contact your administrator.": "Your account is disabled. Contact your administrator.",
 };
