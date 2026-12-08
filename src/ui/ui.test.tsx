@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
+import { I18nProvider } from "../i18n";
 import { Button, Modal, ErrorState, Skeleton, Toast } from "./index";
 
 describe("ui kit", () => {
@@ -45,5 +46,13 @@ describe("ui kit", () => {
   it("Toast has role status", () => {
     render(<Toast message="Saved" />);
     expect(screen.getByRole("status").textContent).toContain("Saved");
+  });
+  it("ErrorState retry label is translated in vi", () => {
+    render(
+      <I18nProvider lang="vi">
+        <ErrorState title="E" body="b" onRetry={() => {}} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("button").textContent).toContain("Thử lại");
   });
 });

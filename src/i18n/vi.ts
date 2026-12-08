@@ -20,4 +20,6 @@ export const vi: Record<string, string> = {
   "Material Planning": "Lập kế hoạch vật liệu",
   "Stock & planning": "Tồn kho & kế hoạch",
   "Usage & readiness": "Sử dụng & sẵn sàng",
+  Retry: "Thử lại",
+  Close: "Đóng",
 };

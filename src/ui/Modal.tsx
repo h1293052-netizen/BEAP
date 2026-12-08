@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type React from "react";
+import { useT } from "../i18n";
 import { Icon } from "./Icon";
 
 const FOCUSABLE =
@@ -19,10 +20,13 @@ export const Modal = ({
   footer?: React.ReactNode;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const t = useT();
+  const titleId = useId();
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    const first = ref.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? ref.current)?.focus();
     return () => previous?.focus?.();
   }, [open]);
   if (!open) return null;
@@ -33,7 +37,9 @@ export const Modal = ({
       return;
     }
     if (e.key !== "Tab") return;
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    const items = Array.from(
+      ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
+    );
     if (items.length === 0) {
       e.preventDefault();
       return;
@@ -44,7 +50,10 @@ export const Modal = ({
     if (e.shiftKey && (active === first || !ref.current?.contains(active))) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && (active === last || !ref.current?.contains(active))) {
+    } else if (
+      !e.shiftKey &&
+      (active === last || !ref.current?.contains(active))
+    ) {
       e.preventDefault();
       first.focus();
     }
@@ -60,15 +69,20 @@ export const Modal = ({
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
+        tabIndex={-1}
         ref={ref}
         onKeyDown={onKeyDown}
       >
         <div className="modal-head">
           <div>
-            <h2>{title}</h2>
+            <h2 id={titleId}>{title}</h2>
           </div>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
+          <button
+            className="icon-btn"
+            aria-label={t("Close")}
+            onClick={onClose}
+          >
             <Icon name="close" />
           </button>
         </div>

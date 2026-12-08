@@ -16,4 +16,6 @@ export const en: Record<string, string> = {
   Notifications: "Notifications",
   "Audit Logs": "Audit Logs",
   Settings: "Settings",
+  Retry: "Retry",
+  Close: "Close",
 };
