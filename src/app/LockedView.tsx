@@ -5,6 +5,7 @@ import { useT } from "../i18n";
 import { Button, Empty } from "../ui";
 import {
   accessTooltipKey,
+  liveAccessKey,
   pathFor,
   requiredRoleFor,
   roleLabels,
@@ -52,7 +53,9 @@ export function LockedView({ view }: { view: View }) {
   return (
     <Empty
       title={t("You don't have access to this page")}
-      body={t(accessTooltipKey, { role: t(roleLabels[requiredRoleFor(view)]) })}
+      body={t(profile?.workspace === "demo" ? accessTooltipKey : liveAccessKey, {
+        role: t(roleLabels[requiredRoleFor(view)]),
+      })}
       action={<Button onClick={() => navigate(pathFor("dashboard"))}>{t("Back to dashboard")}</Button>}
       icon="lock"
     />

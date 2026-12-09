@@ -202,6 +202,8 @@ export function canAccess(role: AppRole, view: View): boolean {
 
 /** i18n key of the prototype's `accessTooltip`; `{role}` is a translated role label. */
 export const accessTooltipKey = "Sign in as {role} to open this.";
+/** Lock-screen copy for live-workspace users: each person has one account, so "sign in as" would mislead. */
+export const liveAccessKey = "This page is for {role}.";
 
 /** The prototype's `titleMap` plus import. English; translate with t(). */
 export const viewTitles: Record<View, string> = {

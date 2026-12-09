@@ -184,6 +184,19 @@ describe("RequireView", () => {
     expect(screen.getByText("You don't have access to this page")).toBeInTheDocument();
   });
 
+  it("demo users are told which role to sign in as", async () => {
+    signInAs("planner");
+    renderAt("/audit");
+    expect(await screen.findByText("Sign in as Planning supervisor to open this.")).toBeInTheDocument();
+  });
+
+  it("live users are told who the page is for, not to sign in as someone else", async () => {
+    signInAs("planner", "Minh", { workspace: "live" });
+    renderAt("/audit");
+    expect(await screen.findByText("This page is for Planning supervisor.")).toBeInTheDocument();
+    expect(screen.queryByText(/Sign in as/)).toBeNull();
+  });
+
   it("tells shipping staff they can't approve their own check", async () => {
     signInAs("shipping_staff", "Grace");
     renderAt("/approvals/SO-1024");

@@ -103,4 +103,6 @@ export const en: Record<string, string> = {
   "Could not save to the audit log.": "Could not save to the audit log.",
   "Could not send the notification.": "Could not send the notification.",
   "Could not reset the shared demo history.": "Could not reset the shared demo history.",
+  "This page is for {role}.": "This page is for {role}.",
+  "Sign in as {role} to open this.": "Sign in as {role} to open this.",
 };
