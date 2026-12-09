@@ -102,4 +102,5 @@ export const vi: Record<string, string> = {
   "Use yes/no, true/false or 1/0": "Dùng yes/no, true/false hoặc 1/0",
   "Use a 3-letter currency code": "Dùng mã tiền tệ gồm 3 chữ cái",
   "Imported": "Đã nhập",
+  "The CSV has a quote that is never closed (near row {row}). Fix the file and try again.": "Tệp CSV có dấu nháy không được đóng (gần dòng {row}). Hãy sửa tệp rồi thử lại.",
 };

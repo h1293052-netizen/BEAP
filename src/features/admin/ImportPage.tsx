@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { viewTitles } from "../../app/access";
 import {
+  CsvParseError,
   guessMapping,
   importFields,
   parseCsv,
@@ -74,7 +75,9 @@ export function ImportPage() {
       const [headers, ...rows] = table;
       setLoaded({ name: file.name, headers, rows });
       setMapping(guessMapping(headers, kind));
-    } catch {
+    } catch (e) {
+      if (e instanceof CsvParseError)
+        return setFileError(t("The CSV has a quote that is never closed (near row {row}). Fix the file and try again.", { row: e.row }));
       setFileError(t("Could not read this file. Check that it is a valid spreadsheet."));
     }
   }

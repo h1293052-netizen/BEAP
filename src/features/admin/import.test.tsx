@@ -81,6 +81,14 @@ describe("ImportPage", () => {
     expect(await importBtn()).toBeEnabled();
   });
 
+  it("shows an error for a CSV with an unclosed quote and imports nothing", async () => {
+    mount();
+    await upload("p.csv", 'sku,description,unit\nA,"oops,pcs\nB,Desk,pcs');
+    expect(await screen.findByText(/quote that is never closed/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Import/ })).not.toBeInTheDocument();
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
   it("rejects .xls, other types and files over 10 MB with a message", async () => {
     mount();
     await upload("a.xls", "x");

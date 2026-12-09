@@ -86,4 +86,5 @@ export const en: Record<string, string> = {
   "Use a 3-letter currency code": "Use a 3-letter currency code",
   "Data import": "Data import",
   "Imported": "Imported",
+  "The CSV has a quote that is never closed (near row {row}). Fix the file and try again.": "The CSV has a quote that is never closed (near row {row}). Fix the file and try again.",
 };

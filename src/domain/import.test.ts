@@ -1,10 +1,14 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { guessMapping, importFields, parseCsv, parseXlsx, validateRows, type ImportKind } from "./import";
+import { CsvParseError, guessMapping, importFields, parseCsv, parseXlsx, validateRows, type ImportKind } from "./import";
 
 const BOM = "﻿";
 
 describe("parseCsv", () => {
+  it("throws on an unbalanced quote instead of swallowing rows", () => {
+    expect(() => parseCsv('sku,description\nA,"unclosed\nB,two\nC,three')).toThrow(CsvParseError);
+  });
+
   it("strips BOM and keeps diacritics", () =>
     expect(parseCsv(`${BOM}sku,description\nDT-01,Bàn ăn gỗ sồi`)).toEqual([
       ["sku", "description"],
@@ -156,10 +160,16 @@ describe("parseXlsx", () => {
     expect(rows[1][3]).toBe("2027-03-05");
   });
 
-  it("gives the stored number for a number-typed cell formatted with leading zeros (documented limit)", async () => {
+  it("applies a pure zero-pad number format to a number-typed cell (123 with 00000 gives 00123)", async () => {
     const rows = await parseXlsx(xlsx(sheet, strings));
-    expect(rows[2][0]).toBe("123"); // displayed as 00123 in Excel; the format is not applied
+    expect(rows[2][0]).toBe("00123");
     expect(rows[2][1]).toBe("");
+    expect(rows[2][2]).toBe("7"); // unformatted number is untouched
+  });
+
+  it("keeps zero padding aligned when the data starts below row 1 and right of column A", async () => {
+    const rows = await parseXlsx(xlsx(`<row r="2"><c r="B2" s="1"><v>45</v></c></row>`, []));
+    expect(rows.flat()).toContain("00045");
   });
 
   it("feeds text SKUs from a sheet straight into validation unchanged", async () => {

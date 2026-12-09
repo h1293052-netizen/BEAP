@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from "fflate";
 import Papa from "papaparse";
 import { readSheet } from "read-excel-file/browser";
 
@@ -40,22 +41,78 @@ export const importFields: Record<ImportKind, ImportField[]> = {
 /** Parses CSV text. A leading byte-order mark is removed; blank lines are skipped. */
 export function parseCsv(text: string): string[][] {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  return Papa.parse<string[]>(clean, { skipEmptyLines: true }).data;
+  const res = Papa.parse<string[]>(clean, { skipEmptyLines: true });
+  // An unbalanced quote swallows the following rows into one cell, so it must not pass silently.
+  const q = res.errors.find((e) => e.type === "Quotes");
+  if (q) throw new CsvParseError(q.row === undefined ? 0 : q.row + 1);
+  return res.data;
+}
+
+/** The CSV has a quoting error; `row` is the 1-based record where it was found (0 if unknown). */
+export class CsvParseError extends Error {
+  constructor(public row: number) {
+    super(`CSV quoting error near row ${row}`);
+  }
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * Reads the first sheet of an .xlsx file as text. Numeric cells are given as
- * the digits stored in the file (parseNumber keeps them as text, so no float
- * rounding), but a number-typed cell whose display format adds leading zeros
- * (for example 123 shown as 00123) arrives as "123": the library exposes the
- * stored value, not the formatted text. Cells typed as text keep their zeros.
+ * Zero-pad widths for number-typed cells of the first sheet, keyed "row,col"
+ * (0-based). read-excel-file returns the stored number and drops the display
+ * format, so a cell holding 123 formatted "00000" would read as "123". We read
+ * the format ourselves from styles.xml and the sheet XML. Only pure zero-pad
+ * formats ("0", "00", "00000", ...) are applied; anything else is left alone.
+ */
+async function zeroPadCells(file: File): Promise<Map<string, { width: number; digits: string }>> {
+  const out = new Map<string, { width: number; digits: string }>();
+  try {
+    const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
+    const xml = (name: string) => {
+      const f = files[name];
+      return f ? new DOMParser().parseFromString(strFromU8(f), "application/xml") : null;
+    };
+    const styles = xml("xl/styles.xml");
+    const sheet = xml("xl/worksheets/sheet1.xml");
+    if (!styles || !sheet) return out;
+    const custom = new Map<string, string>();
+    for (const n of Array.from(styles.getElementsByTagName("numFmt")))
+      custom.set(n.getAttribute("numFmtId") ?? "", n.getAttribute("formatCode") ?? "");
+    const xfs = Array.from(styles.getElementsByTagName("cellXfs")[0]?.getElementsByTagName("xf") ?? []);
+    const widthOf = (style: number): number => {
+      const id = xfs[style]?.getAttribute("numFmtId") ?? "";
+      const code = id === "1" ? "0" : (custom.get(id) ?? "");
+      return /^0+$/.test(code) ? code.length : 0;
+    };
+    for (const c of Array.from(sheet.getElementsByTagName("c"))) {
+      const t = c.getAttribute("t");
+      if (t && t !== "n") continue;
+      const width = widthOf(Number(c.getAttribute("s") ?? 0));
+      const digits = c.getElementsByTagName("v")[0]?.textContent ?? "";
+      const ref = /^([A-Z]+)(\d+)$/.exec(c.getAttribute("r") ?? "");
+      if (!width || !ref || !/^\d+$/.test(digits)) continue;
+      const col = [...ref[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      out.set(`${Number(ref[2]) - 1},${col}`, { width, digits });
+    }
+  } catch {
+    // Unreadable styles: fall back to the stored values.
+  }
+  return out;
+}
+
+/**
+ * Reads the first sheet of an .xlsx file as text. Numbers keep the digits
+ * stored in the file (parseNumber keeps them as text, so no float rounding);
+ * a number-typed cell with a pure zero-pad format (123 shown as 00123) is
+ * padded to match what the user sees. Text-typed cells keep their zeros.
  */
 export async function parseXlsx(file: File): Promise<string[][]> {
   const data = await readSheet(file, { parseNumber: (s: string) => s });
-  return data.map((row) =>
-    row.map((c) => {
+  const pads = await zeroPadCells(file);
+  return data.map((row, r) =>
+    row.map((c, i) => {
+      const p = pads.get(`${r},${i}`);
+      if (p && String(c) === p.digits) return p.digits.padStart(p.width, "0");
       if (c === null || c === undefined) return "";
       if (c instanceof Date) return `${c.getUTCFullYear()}-${pad(c.getUTCMonth() + 1)}-${pad(c.getUTCDate())}`;
       return String(c);
