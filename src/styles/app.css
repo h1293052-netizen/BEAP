@@ -2950,3 +2950,8 @@ td small {
     display: none;
   }
 }
+
+/* Wrapper for each moved demo page (auto-translate root); adds no box of its own. */
+.page-root {
+  display: contents;
+}

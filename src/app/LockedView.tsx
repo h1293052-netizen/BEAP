@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
+import { useOptionalDemo } from "../features/demo/DemoStore";
 import { useT } from "../i18n";
 import { Button, Empty } from "../ui";
 import {
@@ -17,6 +18,7 @@ export function LockedView({ view }: { view: View }) {
   const navigate = useNavigate();
   const { profile } = useAuth();
   const { orderRef = "" } = useParams();
+  const demo = useOptionalDemo();
 
   if (view === "approval-detail" && profile?.role === "shipping_staff") {
     return (
@@ -33,7 +35,11 @@ export function LockedView({ view }: { view: View }) {
             { orderRef },
           )}
           action={
-            <Button onClick={() => navigate(pathFor("crosscheck"))}>
+            <Button
+              onClick={() =>
+                navigate(demo ? demo.pathForView("crosscheck-detail") : pathFor("crosscheck"))
+              }
+            >
               {t("Back to cross-check")}
             </Button>
           }

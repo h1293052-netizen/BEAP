@@ -629,6 +629,7 @@ export const viInterface: Record<string, string> = {
   "Invoice date verified for CI-1024": "Đã xác minh ngày hóa đơn cho CI-1024",
   "Switch role or load a coherent sample state.":
     "Chuyển vai trò hoặc tải một trạng thái mẫu nhất quán.",
+  "Load a coherent sample state.": "Tải một trạng thái mẫu nhất quán.",
   "Loading a preset restores its explicitly labelled coherent sample state.":
     "Tải kịch bản sẽ khôi phục trạng thái mẫu nhất quán được ghi rõ.",
   "Return all business records, notices and history to the selected preset.":

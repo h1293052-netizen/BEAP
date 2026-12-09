@@ -188,7 +188,8 @@ describe("RequireView", () => {
     renderAt("/approvals/SO-1024");
     expect(await screen.findByText("You can't approve your own check")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Back to cross-check/ }));
-    await waitFor(() => expect(window.location.pathname).toBe("/crosscheck"));
+    // The demo store returns to the current issue's results.
+    await waitFor(() => expect(window.location.pathname).toBe("/crosscheck/qty"));
   });
 
   it("renders the page when the role has access", async () => {
@@ -203,6 +204,42 @@ describe("RequireView", () => {
     renderAt("/no/such/page");
     await screen.findByRole("heading", { name: "Dashboard" });
     expect(window.location.pathname).toBe("/");
+  });
+});
+
+describe("Workspaces", () => {
+  it("shows the moved demo screen to a demo-workspace user", async () => {
+    signInAs("planner");
+    renderAt("/planning/requirements/SO-26041");
+    await screen.findByRole("heading", { name: "Requirement detail" });
+    expect(
+      screen.getByText("SO-26041 · 40 oak tables · Material needed 20 Nov 2026"),
+    ).toBeInTheDocument();
+  });
+
+  it("selects the record named in a pasted detail address", async () => {
+    signInAs("planner");
+    renderAt("/planning/requirements/SO-26042");
+    expect(
+      await screen.findByText("SO-26042 · 20 chairs · Material needed 22 Nov 2026"),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/planning/requirements/SO-26042");
+  });
+
+  it("replaces an unknown record in the address with the current one", async () => {
+    signInAs("planner");
+    renderAt("/planning/requirements/SO-9999");
+    await waitFor(() => expect(window.location.pathname).toBe("/planning/requirements/SO-26041"));
+  });
+
+  it("shows live-workspace users the not-set-up state on sample-data screens", async () => {
+    signInAs("planner", "Minh", { workspace: "live" });
+    renderAt("/planning/stock");
+    await screen.findByRole("heading", { name: "Stock" });
+    expect(screen.getByText("Not set up yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("This area is connected to live data in the next release."),
+    ).toBeInTheDocument();
   });
 });
 
