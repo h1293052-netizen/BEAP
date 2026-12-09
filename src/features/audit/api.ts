@@ -22,9 +22,9 @@ export async function logAction(e: AuditEntry): Promise<void> {
     feature: e.feature,
     object: e.object,
     action: e.action,
-    original: e.original ?? "",
-    effective: e.effective ?? "",
-    reason: e.reason ?? "",
+    original: e.original,
+    effective: e.effective,
+    reason: e.reason,
     view: e.view,
   });
   if (error) throw error;

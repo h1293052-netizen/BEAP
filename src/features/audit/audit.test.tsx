@@ -77,9 +77,13 @@ describe("AuditPage", () => {
 });
 
 describe("logAction", () => {
-  it("calls public.log_action with empty strings for omitted fields", async () => {
+  it("calls public.log_action without the omitted optional fields (stored as null)", async () => {
     await logAction({ feature: "F", object: "O", action: "A", view: "audit" });
-    expect(h.rpc).toHaveBeenCalledWith("log_action", { feature: "F", object: "O", action: "A", original: "", effective: "", reason: "", view: "audit" });
+    expect(h.rpc).toHaveBeenCalledWith("log_action", { feature: "F", object: "O", action: "A", view: "audit" });
+    const args = (h.rpc.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
+    // undefined is dropped from the JSON body, so the server default (null) applies.
+    expect([args.original, args.effective, args.reason]).toEqual([undefined, undefined, undefined]);
+    expect(JSON.parse(JSON.stringify(args))).toEqual({ feature: "F", object: "O", action: "A", view: "audit" });
   });
   it("throws when the procedure fails", async () => {
     h.rpc.mockResolvedValueOnce({ data: null, error: { message: "no" } } as never);

@@ -8,7 +8,7 @@
 -- objects) and T-CORE-N (notification objects). Global checks are only made
 -- where they hold for any data (e.g. "no row from another workspace").
 begin;
-select plan(45);
+select plan(48);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the migration owner)
@@ -63,8 +63,12 @@ select throws_ok($$update public.profiles set role = 'admin' where id = auth.uid
   '42501', null, 'cannot change own role');
 select lives_ok($$update public.profiles set lang = 'vi' where id = auth.uid()$$, 'can change own language');
 select is((select lang from public.profiles where id = auth.uid()), 'vi', 'language change is saved');
-select lives_ok($$select public.log_action('AI Document Checking','T-CORE-SO','Test','a','b','r','documents')$$,
+select lives_ok($$select public.log_action(feature => 'AI Document Checking', object => 'T-CORE-SO', action => 'Test',
+  original => 'a', effective => 'b', reason => 'r', view => 'documents')$$,
   'can log');
+select lives_ok($$select public.log_action(feature => 'AI Document Checking', object => 'T-CORE-DEF',
+  action => 'Defaults', view => 'documents')$$,
+  'can log with original, effective and reason omitted');
 select throws_ok($$update public.audit_log set action = 'x'$$, null, null, 'audit_log is append-only (update)');
 select throws_ok($$delete from public.audit_log$$, null, null, 'audit_log is append-only (delete)');
 select throws_ok($$insert into public.audit_log (workspace, feature) values ('demo', 'AI Document Checking')$$,
@@ -133,7 +137,7 @@ select is((select disabled from public.profiles where id = auth.uid()), true,
   'disabled user can read own profile and see it is disabled');
 select is((select count(*) from public.notifications)::int, 0, 'disabled user sees no notifications');
 select is((select count(*) from public.audit_log)::int, 0, 'disabled user sees no audit rows');
-select throws_ok($$select public.log_action('Account','dis@test.local','Signed in',null,null,null,'dashboard')$$,
+select throws_ok($$select public.log_action(feature => 'Account', object => 'dis@test.local', action => 'Signed in', view => 'dashboard')$$,
   '42501', null, 'disabled user cannot write to the audit log');
 select throws_ok($$insert into public.notifications (workspace, source, object, issue, view)
   values ('demo', 'Test', 'T-CORE-N', 'from dis', 'dashboard')$$,
@@ -161,7 +165,8 @@ select throws_ok($$insert into public.notifications (workspace, recipient_id, so
 select throws_ok($$insert into public.notifications (workspace, sender_id, source, object, issue, view)
   values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'T-CORE-N', 'spoofed', 'dashboard')$$,
   '42501', null, 'cannot set the notification sender');
-select throws_ok($$select public.log_action('AI Document Checking','T-CORE-SO','Test',null,null,repeat('x', 2001),'documents')$$,
+select throws_ok($$select public.log_action(feature => 'AI Document Checking', object => 'T-CORE-SO', action => 'Test',
+  reason => repeat('x', 2001), view => 'documents')$$,
   '23514', null, 'oversized audit reason is rejected');
 
 -- ---------------------------------------------------------------------------
@@ -171,7 +176,8 @@ reset role;
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 
-select throws_ok($$select public.log_action('AI Document Checking','T-CORE-SO','Test','a','b','r','documents')$$,
+select throws_ok($$select public.log_action(feature => 'AI Document Checking', object => 'T-CORE-SO', action => 'Test',
+  original => 'a', effective => 'b', reason => 'r', view => 'documents')$$,
   '42501', null, 'anon cannot call log_action');
 select throws_ok($$select count(*) from public.profiles$$, '42501', null, 'anon cannot read profiles');
 
@@ -187,6 +193,13 @@ select is(
      from public.audit_log where object = 'T-CORE-SO'),
   'demo|11111111-1111-1111-1111-111111111111|Grace|shipping_staff',
   'log_action takes workspace, id, name and role from the caller profile');
+select is(
+  (select format('%s|%s|%s|%s', original, effective, reason, view) from public.audit_log where object = 'T-CORE-SO'),
+  'a|b|r|documents', 'log_action stores the named arguments');
+select is(
+  (select format('%s|%s|%s', original is null, effective is null, reason is null)
+     from public.audit_log where object = 'T-CORE-DEF'),
+  't|t|t', 'omitted original, effective and reason are stored as null');
 select is(
   (select string_agg(format('%s:%s', issue, sender_id), ',' order by id)
      from public.notifications where object = 'T-CORE-N' and issue in ('grace broadcast', 'grace to lim')),

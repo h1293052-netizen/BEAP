@@ -209,7 +209,7 @@ isOneToOne: false
 { Args: { "kind": string,"rows": Json }; Returns: Json
                            },
 "log_action":
-{ Args: { "action": string,"effective": string,"feature": string,"object": string,"original": string,"reason": string,"view": string }; Returns: number
+{ Args: { "action": string,"effective"?: string,"feature": string,"object": string,"original"?: string,"reason"?: string,"view": string }; Returns: number
                            },
 "reset_demo_workspace":
 { Args: Record<PropertyKey, never>; Returns: undefined

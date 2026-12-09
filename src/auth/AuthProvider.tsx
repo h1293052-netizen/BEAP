@@ -50,9 +50,6 @@ async function audit(action: string, email: string) {
     feature: "Account",
     object: email,
     action,
-    original: "",
-    effective: "",
-    reason: "",
     view: "dashboard",
   });
 }
