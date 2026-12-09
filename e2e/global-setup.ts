@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { ADMIN } from "./helpers";
+import { assertLocalSupabase } from "./localOnly";
 
 /** Local stack settings: explicit env wins, otherwise read them from `supabase status`. */
 function supabaseEnv(): Record<string, string> {
@@ -30,6 +31,8 @@ function supabaseEnv(): Record<string, string> {
 /** Make runs repeatable: seed/reset the demo workspace and make sure a test admin exists. */
 export default async function globalSetup() {
   const env = { ...process.env, ...supabaseEnv() };
+  // Everything below uses the service-role key: local stacks only, unless E2E_ALLOW_REMOTE=1.
+  assertLocalSupabase(env.SUPABASE_URL ?? "", env);
   execSync("npm run seed:demo", { env, stdio: "inherit" });
   execSync(`npm run create:admin -- ${ADMIN.email} "${ADMIN.name}"`, { env, stdio: "inherit" });
 

@@ -11,7 +11,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    include: ["src/**/*.test.ts?(x)"],
-    exclude: ["e2e/**", "node_modules/**"],
+    // e2e/*.unit.ts are plain unit tests of e2e helpers; the Playwright specs are excluded.
+    include: ["src/**/*.test.ts?(x)", "e2e/**/*.unit.ts"],
+    exclude: ["e2e/**/*.spec.ts", "node_modules/**"],
   },
 });
