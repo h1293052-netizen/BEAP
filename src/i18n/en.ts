@@ -90,4 +90,6 @@ export const en: Record<string, string> = {
   "The CSV has a quote that is never closed (near row {row}). Fix the file and try again.": "The CSV has a quote that is never closed (near row {row}). Fix the file and try again.",
   "Could not read cell formats": "Could not read cell formats",
   "Check that codes with leading zeros (SKU, codes, order references) are correct before importing.": "Check that codes with leading zeros (SKU, codes, order references) are correct before importing.",
+  "Load more": "Load more",
+  "Could not update your notifications. Try again.": "Could not update your notifications. Try again.",
 };

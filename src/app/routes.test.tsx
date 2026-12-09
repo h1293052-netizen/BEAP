@@ -23,7 +23,8 @@ const h = vi.hoisted(() => {
       return { error: null };
     }),
   };
-  const rpc = vi.fn(async () => ({ data: 1, error: null }));
+  // log_action returns a row id; the unread count is 0 (nothing unread).
+  const rpc = vi.fn(async (fn: string) => ({ data: fn === "unread_notification_count" ? 0 : 1, error: null }));
   const from = vi.fn(() => {
     const chain: Record<string, unknown> = {};
     chain.select = () => chain;

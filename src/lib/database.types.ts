@@ -211,8 +211,14 @@ isOneToOne: false
 "log_action":
 { Args: { "action": string,"effective"?: string,"feature": string,"object": string,"original"?: string,"reason"?: string,"view": string }; Returns: number
                            },
+"mark_all_notifications_read":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "reset_demo_workspace":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"unread_notification_count":
+{ Args: Record<PropertyKey, never>; Returns: number
                            }
           }
           Enums: {

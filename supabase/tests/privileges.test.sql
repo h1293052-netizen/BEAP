@@ -53,9 +53,11 @@ select is(
   (select count(*) from unnest(array[
       'public.log_action(text, text, text, text, text, text, text)',
       'public.import_master_data(text, jsonb)',
-      'public.reset_demo_workspace()']) f(sig)
+      'public.reset_demo_workspace()',
+      'public.unread_notification_count()',
+      'public.mark_all_notifications_read()']) f(sig)
     where has_function_privilege('authenticated', f.sig, 'EXECUTE'))::int,
-  3, 'authenticated keeps EXECUTE on the browser procedures');
+  5, 'authenticated keeps EXECUTE on the browser procedures');
 
 select * from finish();
 rollback;

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { viewTitles } from "../../app/access";
 import { useT } from "../../i18n";
 import { formatSgt } from "../../lib/time";
-import { Button, Card, Empty, ErrorState, Icon, Skeleton } from "../../ui";
+import { Button, Card, Empty, ErrorState, Icon, Skeleton, useToast } from "../../ui";
 import { rowPath } from "../rowPath";
 import { useNotifications } from "./api";
 
@@ -12,7 +12,19 @@ const FILTERS = ["All", "Unread", "AI Document", "Material"];
 export function NotificationsPage() {
   const t = useT();
   const navigate = useNavigate();
-  const { notifications, isPending, isError, refetch, markRead, markAllRead } = useNotifications();
+  const toast = useToast();
+  const {
+    notifications,
+    isPending,
+    isError,
+    refetch,
+    markRead,
+    markAllRead,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useNotifications();
+  const failed = () => toast.show("Could not update your notifications. Try again.");
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
 
@@ -31,7 +43,7 @@ export function NotificationsPage() {
           <h1>{t(viewTitles.notifications)}</h1>
         </div>
         <div className="header-actions">
-          <Button variant="secondary" onClick={() => void markAllRead().catch(() => undefined)}>
+          <Button variant="secondary" onClick={() => void markAllRead().catch(failed)}>
             {t("Mark all read")}
           </Button>
         </div>
@@ -69,7 +81,7 @@ export function NotificationsPage() {
               className={`notice ${!n.read ? "unread" : ""}`}
               key={n.id}
               onClick={() => {
-                if (!n.read) void markRead(n.id).catch(() => undefined);
+                if (!n.read) void markRead(n.id).catch(failed);
                 navigate(rowPath(n.view, n.object));
               }}
             >
@@ -93,6 +105,13 @@ export function NotificationsPage() {
           />
         )}
       </Card>
+      {!isPending && !isError && hasNextPage && (
+        <div className="button-row" style={{ justifyContent: "center", marginTop: 12 }}>
+          <Button variant="secondary" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
+            {t("Load more")}
+          </Button>
+        </div>
+      )}
     </>
   );
 }
