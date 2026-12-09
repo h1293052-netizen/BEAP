@@ -1,4 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { act, renderHook, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +20,7 @@ vi.mock("../../prefs/PreferencesProvider", () => ({
   usePreferences: () => ({ lang: "en", theme: "light", textSize: "default" }),
 }));
 
+import { I18nProvider } from "../../i18n";
 import { ToastProvider } from "../../ui";
 import { DemoStoreProvider, useDemo } from "./DemoStore";
 
@@ -91,5 +93,54 @@ describe("DemoStore for a demo planner", () => {
     });
     expect(result.current.d.audits).toHaveLength(before + 1);
     expect(result.current.d.audits[0]).toMatchObject({ actor: "Minh", action: "Saved stock count" });
+  });
+
+});
+
+describe("DemoStore failures show a translated toast", () => {
+  const renderIn = (lang: "en" | "vi") =>
+    renderHook(() => useDemo(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <I18nProvider lang={lang}>
+          <MemoryRouter initialEntries={["/"]}>
+            <ToastProvider>
+              <DemoStoreProvider>{children}</DemoStoreProvider>
+            </ToastProvider>
+          </MemoryRouter>
+        </I18nProvider>
+      ),
+    });
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+  it("when the shared reset request is rejected (network)", async () => {
+    h.rpc.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { result } = renderIn("en");
+    act(() => result.current.resetDemo());
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Could not reset the shared demo history.");
+  });
+
+  it("when the shared reset returns an error, in Vietnamese", async () => {
+    h.rpc.mockResolvedValueOnce({ data: null, error: { message: "no" } } as never);
+    const { result } = renderIn("vi");
+    act(() => result.current.resetDemo());
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Không thể đặt lại lịch sử demo dùng chung.");
+  });
+
+  it("when an audit record cannot be saved, in Vietnamese", async () => {
+    h.logAction.mockRejectedValueOnce(new Error("no"));
+    const { result } = renderIn("vi");
+    act(() => result.current.log("Saved stock count", "MAT-OAK-PNL", "Material Planning", "stock"));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Không thể lưu vào nhật ký kiểm tra.");
+  });
+
+  it("when a notification cannot be sent, in Vietnamese", async () => {
+    h.notify.mockRejectedValueOnce(new Error("no"));
+    const { result } = renderIn("vi");
+    act(() => result.current.notify("Issue", "SO-1", "Material Planning", "stock"));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Không thể gửi thông báo.");
   });
 });

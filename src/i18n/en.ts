@@ -100,4 +100,7 @@ export const en: Record<string, string> = {
   "In file: {raw}": "In file: {raw}",
   "Row": "Row",
   "Row numbers match the spreadsheet: row 1 is the header.": "Row numbers match the spreadsheet: row 1 is the header.",
+  "Could not save to the audit log.": "Could not save to the audit log.",
+  "Could not send the notification.": "Could not send the notification.",
+  "Could not reset the shared demo history.": "Could not reset the shared demo history.",
 };

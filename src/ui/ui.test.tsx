@@ -1,6 +1,7 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
+import { createRef } from "react";
 import { I18nProvider } from "../i18n";
-import { Button, Modal, ErrorState, Skeleton, Toast } from "./index";
+import { Button, Modal, ErrorState, Skeleton, Toast, ToastProvider, type ToastApi } from "./index";
 
 describe("ui kit", () => {
   it("Button disabled sets attribute and title tooltip", () => {
@@ -46,6 +47,18 @@ describe("ui kit", () => {
   it("Toast has role status", () => {
     render(<Toast message="Saved" />);
     expect(screen.getByRole("status").textContent).toContain("Saved");
+  });
+  it("ToastProvider translates messages shown from outside the tree (main.tsx's preference error)", () => {
+    const api = createRef<ToastApi>();
+    render(
+      <I18nProvider lang="vi">
+        <ToastProvider apiRef={api}>
+          <p>app</p>
+        </ToastProvider>
+      </I18nProvider>,
+    );
+    act(() => api.current!.show("Could not save your preferences."));
+    expect(screen.getByRole("status").textContent).toContain("Không thể lưu tùy chọn của bạn.");
   });
   it("ErrorState retry label is translated in vi", () => {
     render(

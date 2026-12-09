@@ -17,6 +17,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        {/* Toast messages are i18n keys: ToastProvider translates them with the current language. */}
         <PreferencesProvider onError={() => toastRef.current?.show("Could not save your preferences.")}>
           <ToastProvider apiRef={toastRef}>
             <RouterProvider router={router} />

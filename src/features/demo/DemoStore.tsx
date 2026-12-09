@@ -357,6 +357,7 @@ function useDemoState() {
   const canPlan = role === "Minh";
   const canApprovePlan = role === "Mai";
   const canWarehouse = role === "Lan";
+  /** Toast for a failed background save. `message` is an i18n key: ToastProvider translates every toast. */
   const failed = (message: string) => () => toast.show(message);
   const notify = (issue: string, object: string, source: string, to: View) => {
     setNotices((n) => [
@@ -523,9 +524,10 @@ function useDemoState() {
    */
   const resetDemo = () => {
     reset();
+    const resetFailed = failed("Could not reset the shared demo history.");
     void supabase.rpc("reset_demo_workspace").then(({ error }) => {
-      if (error) toast.show("Could not reset the shared demo history.");
-    });
+      if (error) resetFailed();
+    }, resetFailed);
   };
   const resolveIssue = () => {
     const i = issues.find((x) => x.id === issueId)!;
