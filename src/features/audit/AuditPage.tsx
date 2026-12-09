@@ -1,17 +1,31 @@
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { roleLabels, viewTitles } from "../../app/access";
 import { useT } from "../../i18n";
 import { formatSgt } from "../../lib/time";
-import { Card, Empty, ErrorState, Icon, Skeleton } from "../../ui";
+import { Button, Card, Empty, ErrorState, Icon, Skeleton } from "../../ui";
 import { rowPath } from "../rowPath";
-import { useAuditLog } from "./api";
+import { SearchFilterBar } from "../shared/Searchbar";
+import { ALL_FEATURES, auditFeatures, useAuditLog } from "./api";
+
+/** `value`, once it has stopped changing for `ms` (so typing does not query on every key). */
+function useDebounced<T>(value: T, ms: number): T {
+  const [out, setOut] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setOut(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return out;
+}
 
 export function AuditPage() {
   const t = useT();
   const [params, setParams] = useSearchParams();
   const object = params.get("object") ?? undefined;
-  const q = useAuditLog({ object });
-  const rows = q.data ?? [];
+  const [search, setSearch] = useState("");
+  const [feature, setFeature] = useState(ALL_FEATURES);
+  const q = useAuditLog({ object, feature, search: useDebounced(search, 300) });
+  const { rows } = q;
 
   return (
     <>
@@ -20,6 +34,14 @@ export function AuditPage() {
           <h1>{t(viewTitles.audit)}</h1>
         </div>
       </div>
+      <SearchFilterBar
+        placeholder="Search actor, object or action..."
+        options={auditFeatures}
+        search={search}
+        onSearch={setSearch}
+        filter={feature}
+        onFilter={setFeature}
+      />
       {object && (
         <div className="audit-object-filter" style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 12px" }}>
           <small>{t("Showing history for")}</small>
@@ -101,6 +123,13 @@ export function AuditPage() {
           />
         )}
       </Card>
+      {!q.isPending && !q.isError && q.hasNextPage && (
+        <div className="button-row" style={{ justifyContent: "center", marginTop: 12 }}>
+          <Button variant="secondary" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>
+            {t("Load more")}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

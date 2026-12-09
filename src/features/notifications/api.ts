@@ -4,6 +4,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import { reportIfAccessDenied } from "../../auth/accessDenied";
 import type { AppRole, View } from "../../app/access";
 import type { Database } from "../../lib/database.types";
+import { afterCursor, PAGE_SIZE, toPage, type Cursor } from "../../lib/keyset";
 import { supabase } from "../../lib/supabase";
 
 export type NoticeRow = Database["public"]["Tables"]["notifications"]["Row"];
@@ -63,19 +64,6 @@ function useLiveNotifications(userId: string | undefined) {
   }, [userId, qc]);
 }
 
-/** Page size for notification and audit lists. */
-export const PAGE_SIZE = 50;
-
-/** Keyset cursor for lists ordered by (created_at desc, id desc). */
-export type Cursor = { created_at: string; id: number };
-
-/**
- * PostgREST `or` filter for rows strictly after `c` in (created_at desc, id desc)
- * order. The timestamp is double-quoted so its `:`, `.` and `+` reach the server intact.
- */
-export const afterCursor = (c: Cursor) =>
-  `created_at.lt."${c.created_at}",and(created_at.eq."${c.created_at}",id.lt.${c.id})`;
-
 type NoticePage = { items: Notice[]; next: Cursor | null };
 
 /** Newest notifications first, PAGE_SIZE at a time ("Load more" fetches the next page). */
@@ -98,8 +86,7 @@ export function useNoticeList() {
       if (pageParam) query = query.or(afterCursor(pageParam));
       const { data, error } = await query;
       if (error) throw reportIfAccessDenied(error);
-      const rows = data ?? [];
-      const page = rows.slice(0, PAGE_SIZE);
+      const { items: page, next } = toPage(data ?? []);
       // Read markers for this page only, not every marker the user has.
       const ids = page.map((n) => n.id);
       let read = new Set<number>();
@@ -112,11 +99,7 @@ export function useNoticeList() {
         if (reads.error) throw reportIfAccessDenied(reads.error);
         read = new Set((reads.data ?? []).map((r) => r.notification_id));
       }
-      const last = page[page.length - 1];
-      return {
-        items: page.map((n) => ({ ...n, read: read.has(n.id) })),
-        next: rows.length > PAGE_SIZE && last ? { created_at: last.created_at, id: last.id } : null,
-      };
+      return { items: page.map((n) => ({ ...n, read: read.has(n.id) })), next };
     },
   });
   const notifications = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);

@@ -92,4 +92,5 @@ export const en: Record<string, string> = {
   "Check that codes with leading zeros (SKU, codes, order references) are correct before importing.": "Check that codes with leading zeros (SKU, codes, order references) are correct before importing.",
   "Load more": "Load more",
   "Could not update your notifications. Try again.": "Could not update your notifications. Try again.",
+  "Filter": "Filter",
 };
