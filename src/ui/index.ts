@@ -8,3 +8,4 @@ export { Modal } from "./Modal";
 export { Toast } from "./Toast";
 export { Skeleton } from "./Skeleton";
 export { ErrorState } from "./ErrorState";
+export { ToastProvider, useToast, type ToastApi } from "./ToastProvider";

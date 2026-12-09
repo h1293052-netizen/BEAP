@@ -1,7 +1,7 @@
-/**
- * Unread notifications for the signed-in user.
- * Stub until Task 10 replaces the body with the live query.
- */
+import { useNoticeList } from "./api";
+
+/** Unread notifications for the signed-in user; updates live. */
 export function useUnreadCount(): number {
-  return 0;
+  const { data } = useNoticeList();
+  return data ? data.filter((n) => !n.read).length : 0;
 }

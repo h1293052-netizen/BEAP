@@ -24,4 +24,12 @@ export const en: Record<string, string> = {
   "Check your connection and try again.": "Check your connection and try again.",
   "Could not sign in right now. Try again.": "Could not sign in right now. Try again.",
   "Could not save your preferences.": "Could not save your preferences.",
+  "Settings saved": "Settings saved",
+  "Weekly email summary": "Weekly email summary",
+  "A weekly digest of activity in your workspace": "A weekly digest of activity in your workspace",
+  "Vietnamese interface": "Vietnamese interface",
+  "Could not load this page": "Could not load this page",
+  "Remove filter {object}": "Remove filter {object}",
+  "Open {object}": "Open {object}",
+  "Try another filter or restore a baseline sample state.": "Try another filter or restore a baseline sample state.",
 };

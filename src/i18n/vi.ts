@@ -40,4 +40,12 @@ export const vi: Record<string, string> = {
   "Language: {lang}": "Ngôn ngữ: {lang}",
   "Shipping staff prepared the {orderRef} review, so someone independent has to approve it. The Shipping head makes the approval decision.":
     "Nhân viên vận chuyển đã chuẩn bị rà soát {orderRef}, nên cần một người độc lập phê duyệt. Trưởng bộ phận vận chuyển là người ra quyết định phê duyệt.",
+  "Settings saved": "Đã lưu cài đặt",
+  "Weekly email summary": "Email tổng hợp hằng tuần",
+  "A weekly digest of activity in your workspace": "Bản tổng hợp hoạt động hằng tuần trong không gian làm việc của bạn",
+  "Vietnamese interface": "Giao diện tiếng Việt",
+  "Could not load this page": "Không thể tải trang này",
+  "Remove filter {object}": "Bỏ bộ lọc {object}",
+  "Open {object}": "Mở {object}",
+  "Try another filter or restore a baseline sample state.": "Hãy thử bộ lọc khác hoặc khôi phục trạng thái mẫu ban đầu.",
 };

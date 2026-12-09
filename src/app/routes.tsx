@@ -9,6 +9,9 @@ import { AppShell } from "./AppShell";
 import { ExplicitSignOutContext } from "./explicitSignOut";
 import { LockedView } from "./LockedView";
 import { PlaceholderPage } from "./PlaceholderPage";
+import { AuditPage } from "../features/audit/AuditPage";
+import { NotificationsPage } from "../features/notifications/NotificationsPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
 
 function StatusScreen({ children }: { children: ReactNode }) {
   const { theme } = usePreferences();
@@ -70,8 +73,19 @@ export function RequireView({ view, children }: { view: View; children: ReactNod
   return <>{children}</>;
 }
 
-/** Until the real screens move in (Tasks 10–12), every view renders a placeholder. */
-const pageFor = (view: View): ReactNode => <PlaceholderPage view={view} />;
+/** Screens that have moved in; every other view renders a placeholder until Tasks 11–12. */
+const pageFor = (view: View): ReactNode => {
+  switch (view) {
+    case "audit":
+      return <AuditPage />;
+    case "notifications":
+      return <NotificationsPage />;
+    case "settings":
+      return <SettingsPage />;
+    default:
+      return <PlaceholderPage view={view} />;
+  }
+};
 
 export const appRoutes: RouteObject[] = [
   { path: "/login", element: <LoginPage /> },

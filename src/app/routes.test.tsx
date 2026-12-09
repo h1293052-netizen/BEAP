@@ -29,6 +29,7 @@ const h = vi.hoisted(() => {
     chain.select = () => chain;
     chain.eq = () => chain;
     chain.update = () => chain;
+    chain.order = () => chain;
     chain.maybeSingle = async () => {
       if (state.gate) await state.gate;
       if (state.profileError) return { data: null, error: { message: "network" } };
@@ -37,13 +38,19 @@ const h = vi.hoisted(() => {
     chain.then = (resolve: (v: unknown) => void) => resolve({ data: null, error: null });
     return chain;
   });
-  return { state, auth, rpc, from };
+  const channel = vi.fn(() => {
+    const ch = { on: vi.fn(() => ch), subscribe: vi.fn(() => ch) };
+    return ch;
+  });
+  return { state, auth, rpc, from, channel };
 });
 
 vi.mock("../lib/supabase", () => ({
-  supabase: { auth: h.auth, rpc: h.rpc, from: h.from },
+  supabase: { auth: h.auth, rpc: h.rpc, from: h.from, channel: h.channel, removeChannel: vi.fn() },
 }));
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ToastProvider } from "../ui";
 import { AuthProvider } from "../auth/AuthProvider";
 import { PreferencesProvider } from "../prefs/PreferencesProvider";
 import { appRoutes } from "./routes";
@@ -68,11 +75,15 @@ function renderAt(path: string) {
   window.history.replaceState(null, "", path);
   const router = createBrowserRouter(appRoutes);
   const utils = render(
-    <AuthProvider>
-      <PreferencesProvider>
-        <RouterProvider router={router} />
-      </PreferencesProvider>
-    </AuthProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider>
+        <PreferencesProvider>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </PreferencesProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
   );
   return { ...utils, router };
 }
