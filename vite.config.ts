@@ -12,5 +12,6 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     include: ["src/**/*.test.ts?(x)"],
+    exclude: ["e2e/**", "node_modules/**"],
   },
 });
