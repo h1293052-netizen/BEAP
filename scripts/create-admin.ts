@@ -11,9 +11,11 @@ function need(name: string): string {
 }
 
 async function main() {
-  const [email, name] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const force = args.includes("--force");
+  const [email, name] = args.filter((a) => a !== "--force");
   if (!email || !name) {
-    console.error("Usage: create-admin.ts <email> <name>");
+    console.error("Usage: create-admin.ts <email> <name> [--force]");
     process.exit(1);
   }
   const admin = createClient(need("SUPABASE_URL"), need("SUPABASE_SERVICE_ROLE_KEY"), {
@@ -37,9 +39,18 @@ async function main() {
     passwordNote = password;
   }
 
-  const { data: prof, error: profErr } = await admin.from("profiles").select("workspace").eq("id", id).maybeSingle();
+  const { data: prof, error: profErr } = await admin
+    .from("profiles")
+    .select("workspace, role, disabled")
+    .eq("id", id)
+    .maybeSingle();
   if (profErr) throw new Error(`profile lookup failed: ${profErr.message}`);
   if (prof && prof.workspace !== "live") throw new Error(`${email} belongs to the ${prof.workspace} workspace; refusing to change it`);
+  // Promoting an existing colleague, or re-enabling a disabled account, must be deliberate.
+  if (prof && (prof.role !== "admin" || prof.disabled) && !force) {
+    const what = prof.disabled ? `a disabled ${prof.role} account` : `an existing ${prof.role} account`;
+    throw new Error(`${email} is ${what}; refusing to make it an active admin. Re-run with --force to do so.`);
+  }
 
   const { error } = await admin
     .from("profiles")
