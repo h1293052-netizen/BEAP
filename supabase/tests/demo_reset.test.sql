@@ -1,6 +1,10 @@
 -- Demo workspace reset (Task 7).
+-- Must pass on a clean and on a seeded database. Demo-workspace counts are exact
+-- because the reset replaces every demo row; live rows are checked through the
+-- marker T-RESET-LIVE, and actor ids through the profile the reset resolves
+-- (the oldest demo profile with that name: the seeded one, if there is one).
 begin;
-select plan(21);
+select plan(23);
 
 insert into auth.users (id, email, aud, role) values
   ('11111111-1111-1111-1111-111111111111', 'grace@test.local', 'authenticated', 'authenticated'),
@@ -15,9 +19,9 @@ insert into public.profiles (id, workspace, display_name, role, disabled) values
   ('44444444-4444-4444-4444-444444444444', 'demo', 'Disabled', 'warehouse', true);
 
 -- live rows that a demo reset must not touch
-insert into public.customers (workspace, code, name) values ('live', 'LIVE-C', 'Live customer');
-insert into public.audit_log (workspace, actor_name, feature, action) values ('live', 'x', 'AI Document Checking', 'live action');
-insert into public.notifications (workspace, source, issue) values ('live', 'Material Planning', 'live notice');
+insert into public.customers (workspace, code, name) values ('live', 'T-RESET-LIVE', 'Live customer');
+insert into public.audit_log (workspace, actor_name, feature, object, action) values ('live', 'x', 'AI Document Checking', 'T-RESET-LIVE', 'live action');
+insert into public.notifications (workspace, source, object, issue) values ('live', 'Material Planning', 'T-RESET-LIVE', 'live notice');
 -- stale demo rows that must be wiped
 insert into public.customers (workspace, code, name) values ('demo', 'OLD', 'Old');
 insert into public.audit_log (workspace, actor_name, feature, action) values ('demo', 'x', 'AI Document Checking', 'stale');
@@ -48,7 +52,10 @@ select is((select count(*) from public.products where workspace = 'demo')::int, 
 select is((select count(*) from public.order_lines where workspace = 'demo')::int, 1, '1 order line');
 select is((select count(*) from public.sites where workspace = 'demo')::int, 2, '2 sites');
 select is((select actor_id from public.audit_log where actor_name = 'Grace' and workspace = 'demo'),
-  '11111111-1111-1111-1111-111111111111'::uuid, 'audit actor_id resolved to Grace profile');
+  (select id from public.profiles where workspace = 'demo' and display_name = 'Grace' order by created_at limit 1),
+  'audit actor_id resolved to the Grace profile');
+select ok((select actor_id from public.audit_log where actor_name = 'Grace' and workspace = 'demo') is not null,
+  'audit actor_id is set');
 select is((select actor_role::text from public.audit_log where actor_name = 'Minh' and workspace = 'demo'),
   'planner', 'Minh audit role is planner');
 select is((select to_char(created_at at time zone 'Asia/Singapore', 'YYYY-MM-DD HH24:MI') from public.audit_log where actor_name = 'Grace' and workspace = 'demo'),
@@ -61,8 +68,9 @@ select is((select issue from public.notifications n join public.notification_rea
   where r.user_id = '22222222-2222-2222-2222-222222222222'), 'Draft material requisition is ready', 'the read notice is MR-26010');
 
 -- live rows untouched
-select is((select count(*) from public.customers where workspace = 'live')::int, 1, 'live customer untouched');
-select is((select count(*) from public.audit_log where workspace = 'live')::int, 1, 'live audit untouched');
+select is((select count(*) from public.customers where workspace = 'live' and code = 'T-RESET-LIVE')::int, 1, 'live customer untouched');
+select is((select count(*) from public.audit_log where workspace = 'live' and object = 'T-RESET-LIVE')::int, 1, 'live audit untouched');
+select is((select count(*) from public.notifications where workspace = 'live' and object = 'T-RESET-LIVE')::int, 1, 'live notification untouched');
 
 -- bypass cannot be used directly by an authenticated user
 set local role authenticated;

@@ -1,8 +1,14 @@
 -- Core schema and security rules (Task 5).
 -- Personas are simulated with `set local role` + `request.jwt.claims`; everything
 -- runs inside one transaction that is rolled back at the end.
+--
+-- The suite must pass on a clean database and on a seeded one (demo personas,
+-- shared demo history, e2e rows). Every count is therefore scoped to this
+-- file's own rows: fixture uuids, or the markers T-CORE-SO / T-CORE-PR (audit
+-- objects) and T-CORE-N (notification objects). Global checks are only made
+-- where they hold for any data (e.g. "no row from another workspace").
 begin;
-select plan(41);
+select plan(45);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the migration owner)
@@ -27,21 +33,22 @@ insert into public.profiles (id, workspace, display_name, role, disabled) values
   ('44444444-4444-4444-4444-444444444444', 'demo', 'Dis', 'planning_supervisor', true),
   ('55555555-5555-5555-5555-555555555555', 'live', 'Live One', 'shipping_staff', false);
 
--- One demo audit row from another feature (hidden from shipping staff).
+-- One demo audit row from another feature (hidden from shipping staff). It is
+-- also the marker row for the "live admin cannot see demo audit" leak test.
 insert into public.audit_log (workspace, actor_name, actor_role, feature, object, action, view)
-values ('demo', 'Mai', 'planning_supervisor', 'Planning', 'PR-1', 'Seed', 'requirements');
+values ('demo', 'Mai', 'planning_supervisor', 'Planning', 'T-CORE-PR', 'Seed', 'requirements');
 
 insert into public.notifications (workspace, recipient_role, recipient_id, source, object, issue, view) values
-  ('demo', null, null, 'System', 'SO-1024', 'broadcast', 'dashboard'),
-  ('demo', 'shipping_head', null, 'System', 'SO-1024', 'for heads', 'approvals'),
-  ('demo', null, '11111111-1111-1111-1111-111111111111', 'System', 'SO-1024', 'for grace', 'documents'),
-  ('live', null, null, 'System', 'SO-9', 'live broadcast', 'dashboard');
+  ('demo', null, null, 'System', 'T-CORE-N', 'broadcast', 'dashboard'),
+  ('demo', 'shipping_head', null, 'System', 'T-CORE-N', 'for heads', 'approvals'),
+  ('demo', null, '11111111-1111-1111-1111-111111111111', 'System', 'T-CORE-N', 'for grace', 'documents'),
+  ('live', null, null, 'System', 'T-CORE-N', 'live broadcast', 'dashboard');
 
 -- Id of the role-targeted notification, for a read-marker test as grace (who cannot see it).
 do $$
 begin
   perform set_config('test.heads_notification_id',
-    (select id::text from public.notifications where issue = 'for heads'), true);
+    (select id::text from public.notifications where object = 'T-CORE-N' and issue = 'for heads'), true);
 end
 $$;
 
@@ -56,22 +63,25 @@ select throws_ok($$update public.profiles set role = 'admin' where id = auth.uid
   '42501', null, 'cannot change own role');
 select lives_ok($$update public.profiles set lang = 'vi' where id = auth.uid()$$, 'can change own language');
 select is((select lang from public.profiles where id = auth.uid()), 'vi', 'language change is saved');
-select lives_ok($$select public.log_action('AI Document Checking','SO-1024','Test','a','b','r','documents')$$,
+select lives_ok($$select public.log_action('AI Document Checking','T-CORE-SO','Test','a','b','r','documents')$$,
   'can log');
 select throws_ok($$update public.audit_log set action = 'x'$$, null, null, 'audit_log is append-only (update)');
 select throws_ok($$delete from public.audit_log$$, null, null, 'audit_log is append-only (delete)');
 select throws_ok($$insert into public.audit_log (workspace, feature) values ('demo', 'AI Document Checking')$$,
   '42501', null, 'audit_log cannot be inserted into directly');
-select is((select count(*) from public.audit_log)::int, 1,
-  'shipping staff see only AI Document Checking audit rows');
-select results_eq($$select issue from public.notifications order by id$$,
+select results_eq($$select feature from public.audit_log where object in ('T-CORE-SO', 'T-CORE-PR')$$,
+  $$values ('AI Document Checking')$$,
+  'shipping staff see the AI Document Checking test row, not the planning one');
+select is((select count(*) from public.audit_log where feature is distinct from 'AI Document Checking')::int, 0,
+  'shipping staff see no audit rows from other features at all');
+select results_eq($$select issue from public.notifications where object = 'T-CORE-N' order by id$$,
   $$values ('broadcast'), ('for grace')$$,
   'grace sees workspace-wide and her own notifications, not ones for shipping heads');
 select lives_ok($$insert into public.notification_reads (notification_id, user_id)
-  select id, auth.uid() from public.notifications where issue = 'broadcast'$$,
+  select id, auth.uid() from public.notifications where object = 'T-CORE-N' and issue = 'broadcast'$$,
   'can mark a visible notification read');
 select throws_ok($$insert into public.notification_reads (notification_id, user_id)
-  select id, '22222222-2222-2222-2222-222222222222' from public.notifications where issue = 'broadcast'$$,
+  select id, '22222222-2222-2222-2222-222222222222' from public.notifications where object = 'T-CORE-N' and issue = 'broadcast'$$,
   '42501', null, 'cannot mark a notification read for someone else');
 select throws_ok($$insert into public.notification_reads (notification_id)
   values (current_setting('test.heads_notification_id')::bigint)$$,
@@ -84,10 +94,11 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
 
-select results_eq($$select issue from public.notifications order by id$$,
+select results_eq($$select issue from public.notifications where object = 'T-CORE-N' order by id$$,
   $$values ('broadcast'), ('for heads')$$,
   'role-targeted notification is visible to that role only');
-select is((select count(*) from public.audit_log)::int, 2, 'shipping head sees all demo audit rows');
+select is((select count(*) from public.audit_log where object in ('T-CORE-SO', 'T-CORE-PR'))::int, 2,
+  'shipping head sees the demo audit rows of every feature');
 
 -- ---------------------------------------------------------------------------
 -- admin1 (live, admin)
@@ -96,9 +107,18 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}';
 
-select is((select count(*) from public.audit_log)::int, 0, 'live admin cannot see demo audit');
-select is((select count(*) from public.profiles)::int, 2, 'admin sees every profile in own workspace only');
-select results_eq($$select issue from public.notifications$$, $$values ('live broadcast')$$,
+select is((select count(*) from public.audit_log where object = 'T-CORE-PR')::int, 0,
+  'live admin cannot see the demo audit marker row');
+select is((select count(*) from public.audit_log where workspace <> 'live')::int, 0,
+  'live admin sees no audit rows outside the live workspace');
+select is((select count(*) from public.profiles where id in (
+    '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222',
+    '33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444',
+    '55555555-5555-5555-5555-555555555555'))::int, 2,
+  'admin sees both live test profiles and none of the demo ones');
+select is((select count(*) from public.profiles where workspace <> 'live')::int, 0,
+  'admin sees no profile outside own workspace');
+select results_eq($$select issue from public.notifications where object = 'T-CORE-N'$$, $$values ('live broadcast')$$,
   'live admin sees only live notifications');
 
 -- ---------------------------------------------------------------------------
@@ -116,7 +136,7 @@ select is((select count(*) from public.audit_log)::int, 0, 'disabled user sees n
 select throws_ok($$select public.log_action('Account','dis@test.local','Signed in',null,null,null,'dashboard')$$,
   '42501', null, 'disabled user cannot write to the audit log');
 select throws_ok($$insert into public.notifications (workspace, source, object, issue, view)
-  values ('demo', 'Test', 'SO-1024', 'from dis', 'dashboard')$$,
+  values ('demo', 'Test', 'T-CORE-N', 'from dis', 'dashboard')$$,
   '42501', null, 'disabled user cannot create notifications');
 
 -- ---------------------------------------------------------------------------
@@ -127,21 +147,21 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 select lives_ok($$insert into public.notifications (workspace, source, object, issue, view)
-  values ('demo', 'Test', 'SO-1024', 'grace broadcast', 'dashboard')$$,
+  values ('demo', 'Test', 'T-CORE-N', 'grace broadcast', 'dashboard')$$,
   'active user can create a notification in own workspace');
 select throws_ok($$insert into public.notifications (workspace, source, object, issue, view)
-  values ('live', 'Test', 'SO-1024', 'cross workspace', 'dashboard')$$,
+  values ('live', 'Test', 'T-CORE-N', 'cross workspace', 'dashboard')$$,
   '42501', null, 'cannot create a notification in another workspace');
 select lives_ok($$insert into public.notifications (workspace, recipient_id, source, object, issue, view)
-  values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'SO-1024', 'grace to lim', 'approvals')$$,
+  values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'T-CORE-N', 'grace to lim', 'approvals')$$,
   'can address a notification to a profile in own workspace');
 select throws_ok($$insert into public.notifications (workspace, recipient_id, source, object, issue, view)
-  values ('demo', '55555555-5555-5555-5555-555555555555', 'Test', 'SO-1024', 'grace to live1', 'dashboard')$$,
+  values ('demo', '55555555-5555-5555-5555-555555555555', 'Test', 'T-CORE-N', 'grace to live1', 'dashboard')$$,
   '42501', null, 'cannot address a notification to a profile in another workspace');
 select throws_ok($$insert into public.notifications (workspace, sender_id, source, object, issue, view)
-  values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'SO-1024', 'spoofed', 'dashboard')$$,
+  values ('demo', '22222222-2222-2222-2222-222222222222', 'Test', 'T-CORE-N', 'spoofed', 'dashboard')$$,
   '42501', null, 'cannot set the notification sender');
-select throws_ok($$select public.log_action('AI Document Checking','SO-1024','Test',null,null,repeat('x', 2001),'documents')$$,
+select throws_ok($$select public.log_action('AI Document Checking','T-CORE-SO','Test',null,null,repeat('x', 2001),'documents')$$,
   '23514', null, 'oversized audit reason is rejected');
 
 -- ---------------------------------------------------------------------------
@@ -151,7 +171,7 @@ reset role;
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 
-select throws_ok($$select public.log_action('AI Document Checking','SO-1024','Test','a','b','r','documents')$$,
+select throws_ok($$select public.log_action('AI Document Checking','T-CORE-SO','Test','a','b','r','documents')$$,
   '42501', null, 'anon cannot call log_action');
 select throws_ok($$select count(*) from public.profiles$$, '42501', null, 'anon cannot read profiles');
 
@@ -160,14 +180,16 @@ select throws_ok($$select count(*) from public.profiles$$, '42501', null, 'anon 
 -- ---------------------------------------------------------------------------
 reset role;
 
+select is((select workspace::text from public.audit_log where object = 'T-CORE-PR'), 'demo',
+  'the demo audit marker row exists (so the live admin leak test above is meaningful)');
 select is(
   (select format('%s|%s|%s|%s', workspace, actor_id, actor_name, actor_role)
-     from public.audit_log where object = 'SO-1024'),
+     from public.audit_log where object = 'T-CORE-SO'),
   'demo|11111111-1111-1111-1111-111111111111|Grace|shipping_staff',
   'log_action takes workspace, id, name and role from the caller profile');
 select is(
   (select string_agg(format('%s:%s', issue, sender_id), ',' order by id)
-     from public.notifications where issue in ('grace broadcast', 'grace to lim')),
+     from public.notifications where object = 'T-CORE-N' and issue in ('grace broadcast', 'grace to lim')),
   'grace broadcast:11111111-1111-1111-1111-111111111111,grace to lim:11111111-1111-1111-1111-111111111111',
   'notification sender is recorded from the caller');
 select throws_ok($$update public.audit_log set action = 'x'$$, 'P0001', 'audit_log is append-only',

@@ -1,4 +1,7 @@
 -- Master data schema and admin import (Task 6).
+-- Must pass on a clean and on a seeded database: counts are scoped to this
+-- file's keys (SKUs 00123/A-200, order refs SO-1..SO-9), or are workspace
+-- invariants that hold for any data.
 begin;
 select plan(39);
 
@@ -29,7 +32,7 @@ select is(public.import_master_data('products', '[
 select is(public.import_master_data('products', '[{"sku":"A-200","description":"Gadget v2","unit":"box"}]'::jsonb),
   '{"inserted":0,"updated":1}'::jsonb, 're-import of a changed product updates it');
 select is((select description from public.products where sku = 'A-200'), 'Gadget v2', 'update is stored');
-select is((select count(*) from public.products)::int, 2, 'no duplicate product');
+select is((select count(*) from public.products where sku in ('00123', 'A-200'))::int, 2, 'no duplicate product');
 select ok(exists (select 1 from public.products where sku = '00123'), 'SKU 00123 stored with leading zeros');
 
 select is(public.import_master_data('customers', '[
@@ -43,7 +46,8 @@ select is(public.import_master_data('orders', '[
   {"order_ref":"SO-1","customer_code":"C1","sku":"A-200","quantity":3,"unit":"box","unit_price":9},
   {"order_ref":"SO-2","customer_code":"C2","sku":"A-200","quantity":1,"unit":"box"}]'::jsonb),
   '{"inserted":2,"updated":0}'::jsonb, 'orders counted per order');
-select is((select count(*) from public.order_lines)::int, 3, 'three lines stored');
+select is((select count(*) from public.order_lines l join public.orders o on o.id = l.order_id
+  where o.order_ref in ('SO-1', 'SO-2'))::int, 3, 'three lines stored');
 select is((select line_no from public.order_lines l join public.orders o on o.id = l.order_id
   where o.order_ref = 'SO-1' and l.sku = 'A-200'), 2, 'line_no defaults to position');
 select is(public.import_master_data('orders', '[
@@ -56,7 +60,8 @@ select throws_ok($$select public.import_master_data('orders', '[
   {"order_ref":"SO-3","customer_code":"C1","sku":"00123","quantity":1},
   {"order_ref":"SO-4","customer_code":"NOPE","sku":"00123","quantity":1}]'::jsonb)$$,
   null, 'row 2: unknown customer code NOPE', 'unknown customer raises naming row and code');
-select is((select count(*) from public.orders)::int, 2, 'nothing written by the failed import');
+select is((select count(*) from public.orders where order_ref in ('SO-1', 'SO-2', 'SO-3', 'SO-4'))::int, 2,
+  'nothing written by the failed import');
 select throws_ok($$select public.import_master_data('bogus', '[]'::jsonb)$$, '22023', null, 'unknown kind rejected');
 select throws_ok($$insert into public.products (workspace, sku) values ('live', 'Z')$$,
   '42501', null, 'no direct insert');
@@ -75,15 +80,21 @@ select throws_ok($$select public.import_master_data('customers', '[{"code":"C9"}
 -- Row-level type checks (state here: 2 orders, 2 order lines)
 select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1},{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":"abc"}]'::jsonb)$$,
   '22023', 'row 2: quantity must be a positive number (up to 9 digits and 3 decimals)', 'bad quantity');
-select is((select count(*) from public.orders)::int || '/' || (select count(*) from public.order_lines)::int,
+select is((select count(*) from public.orders where order_ref in ('SO-1', 'SO-2', 'SO-9'))::int || '/' ||
+  (select count(*) from public.order_lines l join public.orders o on o.id = l.order_id
+    where o.order_ref in ('SO-1', 'SO-2', 'SO-9'))::int,
   '2/2', 'nothing written after: bad quantity');
 select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"due_date":"2026-02-30"}]'::jsonb)$$,
   '22023', 'row 1: due_date must be a date as YYYY-MM-DD', 'bad due date');
-select is((select count(*) from public.orders)::int || '/' || (select count(*) from public.order_lines)::int,
+select is((select count(*) from public.orders where order_ref in ('SO-1', 'SO-2', 'SO-9'))::int || '/' ||
+  (select count(*) from public.order_lines l join public.orders o on o.id = l.order_id
+    where o.order_ref in ('SO-1', 'SO-2', 'SO-9'))::int,
   '2/2', 'nothing written after: bad due date');
 select throws_ok($$select public.import_master_data('orders', '[{"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"currency":"sgd"}]'::jsonb)$$,
   '22023', 'row 1: currency must be a 3-letter uppercase code', 'bad currency');
-select is((select count(*) from public.orders)::int || '/' || (select count(*) from public.order_lines)::int,
+select is((select count(*) from public.orders where order_ref in ('SO-1', 'SO-2', 'SO-9'))::int || '/' ||
+  (select count(*) from public.order_lines l join public.orders o on o.id = l.order_id
+    where o.order_ref in ('SO-1', 'SO-2', 'SO-9'))::int,
   '2/2', 'nothing written after: bad currency');
 select throws_ok($$select public.import_master_data('orders', '[
   {"order_ref":"SO-9","customer_code":"C1","sku":"A-200","quantity":1,"destination":"Hanoi"},
@@ -111,7 +122,7 @@ set local request.jwt.claims = '{"sub":"55555555-5555-5555-5555-555555555555","r
 
 select throws_ok($$select public.import_master_data('products', '[{"sku":"S1"}]'::jsonb)$$,
   '42501', null, 'shipping staff cannot import');
-select is((select count(*) from public.products)::int, 2, 'staff can read products in own workspace');
+select is((select count(*) from public.products where sku in ('00123', 'A-200'))::int, 2, 'staff can read products in own workspace');
 
 -- ---------------------------------------------------------------------------
 -- admin2 (disabled admin)
@@ -129,7 +140,7 @@ select is((select count(*) from public.products)::int, 0, 'disabled user reads n
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
-select is((select count(*) from public.products)::int, 0, 'demo user cannot see live products');
+select is((select count(*) from public.products where workspace = 'live')::int, 0, 'demo user cannot see live products');
 
 -- ---------------------------------------------------------------------------
 -- demoadmin (demo admin) cannot reach live data
