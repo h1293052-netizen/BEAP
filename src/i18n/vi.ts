@@ -42,6 +42,7 @@ export const vi: Record<string, string> = {
   "Main menu": "Menu chính",
   "Koda · Go to Dashboard": "Koda · Về Tổng quan",
   Demo: "Demo",
+  "Demo controls": "Điều khiển demo",
   "Language: {lang}": "Ngôn ngữ: {lang}",
   "Shipping staff prepared the {orderRef} review, so someone independent has to approve it. The Shipping head makes the approval decision.":
     "Nhân viên vận chuyển đã chuẩn bị rà soát {orderRef}, nên cần một người độc lập phê duyệt. Trưởng bộ phận vận chuyển là người ra quyết định phê duyệt.",

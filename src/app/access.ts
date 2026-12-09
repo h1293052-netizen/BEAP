@@ -3,7 +3,7 @@ import type { Database } from "../lib/database.types";
 
 export type AppRole = Database["public"]["Enums"]["app_role"];
 
-/** The prototype's 25 views (src/App.tsx:3) plus the admin data import. */
+/** The prototype's 25 views plus the admin data import. */
 export type View =
   | "dashboard"
   | "documents"
@@ -88,7 +88,7 @@ export function viewForPath(pathname: string): View | null {
 
 const alwaysAvailableViews: View[] = ["dashboard", "notifications", "settings"];
 
-/** The prototype's `roleViews` (src/App.tsx:192), keyed by app role. */
+/** The prototype's `roleViews`, keyed by app role. */
 export const viewsForRole: Record<AppRole, View[]> = {
   shipping_staff: [
     ...alwaysAvailableViews,
@@ -165,7 +165,7 @@ export const roleLabels: Record<AppRole, string> = {
   admin: "Administrator",
 };
 
-/** The prototype's `preferredRoleForView` (src/App.tsx:250) plus import → admin. */
+/** The prototype's `preferredRoleForView` plus import → admin. */
 export const preferredRoleForView: Partial<Record<View, AppRole>> = {
   documents: "shipping_staff",
   upload: "shipping_staff",
@@ -203,7 +203,7 @@ export function canAccess(role: AppRole, view: View): boolean {
 /** i18n key of the prototype's `accessTooltip`; `{role}` is a translated role label. */
 export const accessTooltipKey = "Sign in as {role} to open this.";
 
-/** The prototype's `titleMap` (src/App.tsx:2681) plus import. English; translate with t(). */
+/** The prototype's `titleMap` plus import. English; translate with t(). */
 export const viewTitles: Record<View, string> = {
   dashboard: "Dashboard",
   documents: "Shipments & Documents",

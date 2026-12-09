@@ -514,13 +514,19 @@ function useDemoState() {
     ]);
     setModal(null);
     success(`${preset} sample state loaded`);
-    // The audit log and notifications live in the database: restore their seed too.
+  };
+  /** Loads a preset into this session's sample state only (ruling R17). */
+  const applyScenario = (preset: Scenario) => reset(preset);
+  /**
+   * The explicit "Reset sample data" confirm: restores the session's sample state
+   * and the shared demo workspace's audit log and notifications in the database.
+   */
+  const resetDemo = () => {
+    reset();
     void supabase.rpc("reset_demo_workspace").then(({ error }) => {
       if (error) toast.show("Could not reset the shared demo history.");
     });
   };
-  const applyScenario = (preset: Scenario) => reset(preset);
-  const resetDemo = () => reset();
   const resolveIssue = () => {
     const i = issues.find((x) => x.id === issueId)!;
     const effective = verifiedValue.trim();

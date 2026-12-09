@@ -12,7 +12,7 @@ import {
   type View,
 } from "./access";
 
-/** The prototype's AccessDenied screen (src/App.tsx:7882). */
+/** The prototype's AccessDenied screen. */
 export function LockedView({ view }: { view: View }) {
   const t = useT();
   const navigate = useNavigate();

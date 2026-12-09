@@ -244,7 +244,7 @@ describe("Workspaces", () => {
 });
 
 describe("AppShell", () => {
-  // The prototype's visibleNavSections (src/App.tsx:2754) for each role.
+  // The prototype's visibleNavSections for each role.
   const visibleNav: Array<[string, string, string[]]> = [
     [
       "shipping_staff",
@@ -368,6 +368,27 @@ describe("AppShell", () => {
     expect(h.auth.signOut).toHaveBeenCalled();
     // An explicit sign-out does not carry the previous user's page forward.
     await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/login"));
+  });
+
+  it("opens Demo controls from the user menu in the Demo workspace", async () => {
+    signInAs("planner");
+    renderAt("/planning/stock");
+    await screen.findByRole("heading", { name: "Stock" });
+    fireEvent.click(screen.getByRole("button", { name: /Minh/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Demo controls" }));
+    const title = await screen.findByRole("heading", { name: "Demo controls" });
+    const modal = title.closest(".modal") as HTMLElement;
+    expect(within(modal).getByRole("combobox")).toHaveValue("Baseline");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("has no Demo controls in the user menu for live-workspace users", async () => {
+    signInAs("planner", "Minh", { workspace: "live" });
+    renderAt("/planning/stock");
+    await screen.findByRole("heading", { name: "Stock" });
+    fireEvent.click(screen.getByRole("button", { name: /Minh/ }));
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Demo controls" })).toBeNull();
   });
 
   it("offers four text sizes and a language switch", async () => {

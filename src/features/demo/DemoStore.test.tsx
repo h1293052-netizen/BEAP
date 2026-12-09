@@ -42,10 +42,21 @@ describe("DemoStore for a demo planner", () => {
     expect(result.current.d.gap).toBe(98);
   });
 
-  it("applying “Baseline • 20% approved” gives a gap of 120 and resets the shared demo data", () => {
+  it("applying “Baseline • 20% approved” gives a gap of 120 without touching the shared workspace", () => {
     const { result } = renderDemo();
     act(() => result.current.d.applyScenario("Baseline • 20% approved"));
     expect(result.current.d.gap).toBe(120);
+    expect(result.current.d.scenario).toBe("Baseline • 20% approved");
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("resetDemo() restores the selected preset and resets the shared demo workspace once", () => {
+    const { result } = renderDemo();
+    act(() => result.current.d.applyScenario("Baseline • 20% approved"));
+    act(() => result.current.d.setOnHand(50));
+    act(() => result.current.d.resetDemo());
+    expect(result.current.d.gap).toBe(120);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.rpc).toHaveBeenCalledWith("reset_demo_workspace");
   });
 

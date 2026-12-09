@@ -14,7 +14,7 @@ import {
   type View,
 } from "./access";
 
-// Literal copy of the prototype's tables (src/App.tsx:3, :191-249).
+// Literal copy of the prototype's tables.
 const prototypeViews = [
   "dashboard",
   "documents",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { useExplicitSignOut } from "./explicitSignOut";
+import { useOptionalDemo } from "../features/demo/DemoStore";
 import { useUnreadCount } from "../features/notifications/useUnreadCount";
 import { useT } from "../i18n";
 import { usePreferences, type TextSize } from "../prefs/PreferencesProvider";
@@ -25,7 +26,7 @@ type NavSection = {
   groups?: Array<{ label: string; items: NavItem[] }>;
 };
 
-/** The prototype's `navSections` (src/App.tsx:2707), plus Data import (admin only). */
+/** The prototype's `navSections`, plus Data import (admin only). */
 const navSections: NavSection[] = [
   { label: "Dashboard", icon: "home", items: [["Dashboard", "dashboard"]] },
   {
@@ -77,7 +78,7 @@ const navSections: NavSection[] = [
 ];
 
 /**
- * The prototype's `visibleNavSections` (src/App.tsx:2754): drop items the role
+ * The prototype's `visibleNavSections`: drop items the role
  * can't open, then empty groups, then empty sections.
  */
 export function visibleNavSections(role: AppRole): NavSection[] {
@@ -139,6 +140,7 @@ export function AppShell() {
   const signOut = useExplicitSignOut();
   const { lang, theme, textSize, update } = usePreferences();
   const unread = useUnreadCount();
+  const demo = useOptionalDemo();
   const location = useLocation();
   const role: AppRole = profile?.role ?? "shipping_staff";
   const currentView = viewForPath(location.pathname);
@@ -349,6 +351,18 @@ export function AppShell() {
               </button>
               {userMenuOpen && (
                 <div className="user-dropdown" role="menu">
+                  {demo && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        demo.setModal("demo");
+                      }}
+                    >
+                      {t("Demo controls")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"

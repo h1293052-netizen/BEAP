@@ -33,7 +33,7 @@ describe("planning", () => {
   });
   it("insufficient capacity (4 h) fails capOk", () =>
     expect(readiness({ qty: 10, perUnit: 4, hoursPerUnit: 0.5, capacityHours: 4, moq: 10, wastageRate: 0.1, leftoverStock: 100 }).capOk).toBe(false));
-  it("ready when all checks pass; completable follows App.tsx formula", () => {
+  it("ready when all checks pass; completable follows the prototype formula", () => {
     const r = readiness({ qty: 10, perUnit: 4, hoursPerUnit: 0.5, capacityHours: 8, moq: 10, wastageRate: 0.1, leftoverStock: 100 });
     expect(r.ready).toBe(true);
     expect(r.completable).toBe(22);

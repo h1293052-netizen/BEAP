@@ -32,4 +32,5 @@ export const en: Record<string, string> = {
   "Remove filter {object}": "Remove filter {object}",
   "Open {object}": "Open {object}",
   "Try another filter or restore a baseline sample state.": "Try another filter or restore a baseline sample state.",
+  "Demo controls": "Demo controls",
 };

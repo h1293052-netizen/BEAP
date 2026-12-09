@@ -18,7 +18,7 @@ import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { CrosscheckDetailPage } from "../features/crosscheck/CrosscheckDetailPage";
 import { CrosscheckQueuePage } from "../features/crosscheck/CrosscheckQueuePage";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
-import { DemoStoreProvider } from "../features/demo/DemoStore";
+import { DemoStoreProvider, useOptionalDemo } from "../features/demo/DemoStore";
 import { ModalView } from "../features/demo/ModalView";
 import { DocumentsPage } from "../features/documents/DocumentsPage";
 import { ExtractionPage } from "../features/documents/ExtractionPage";
@@ -100,16 +100,22 @@ export function RequireView({ view, children }: { view: View; children: ReactNod
 
 /**
  * Demo-workspace users get the prototype's in-memory sample state (DemoStore)
- * and its modals; live users get the plain outlet.
+ * around the whole shell, so its user menu can open Demo controls.
  */
-function WorkspaceLayout() {
+function DemoWorkspace({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
-  if (profile?.workspace !== "demo") return <Outlet />;
+  if (profile?.workspace !== "demo") return <>{children}</>;
+  return <DemoStoreProvider>{children}</DemoStoreProvider>;
+}
+
+/** The pages, plus the demo modals (inside `.app`, so they pick up the theme). */
+function WorkspaceLayout() {
+  const demo = useOptionalDemo();
   return (
-    <DemoStoreProvider>
+    <>
       <Outlet />
-      <ModalView />
-    </DemoStoreProvider>
+      {demo && <ModalView />}
+    </>
   );
 }
 
@@ -183,7 +189,9 @@ export const appRoutes: RouteObject[] = [
   {
     element: (
       <RequireAuth>
-        <AppShell />
+        <DemoWorkspace>
+          <AppShell />
+        </DemoWorkspace>
       </RequireAuth>
     ),
     children: [
