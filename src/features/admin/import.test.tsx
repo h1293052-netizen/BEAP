@@ -1,0 +1,113 @@
+import "@testing-library/jest-dom/vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+  rpc: vi.fn(async (_fn: string, _args: Record<string, unknown>): Promise<{ data: unknown; error: unknown }> => ({
+    data: { inserted: 1, updated: 0 },
+    error: null,
+  })),
+}));
+vi.mock("../../lib/supabase", () => ({ supabase: { rpc: h.rpc } }));
+
+import { I18nProvider } from "../../i18n";
+import { ToastProvider } from "../../ui";
+import { ImportPage } from "./ImportPage";
+
+const BOM = "﻿";
+const mount = (lang: "en" | "vi" = "en") =>
+  render(
+    <I18nProvider lang={lang}>
+      <ToastProvider>
+        <ImportPage />
+      </ToastProvider>
+    </I18nProvider>,
+  );
+const upload = async (name: string, content: string, size?: number) => {
+  const file = new File([content], name);
+  if (size !== undefined) Object.defineProperty(file, "size", { value: size });
+  fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+};
+const importBtn = () => screen.findByRole("button", { name: /^Import \d+ rows?$/ });
+const rpcCalls = (fn: string) => h.rpc.mock.calls.filter((c) => c[0] === fn);
+
+beforeEach(() => {
+  h.rpc.mockClear();
+  h.rpc.mockImplementation(async () => ({ data: { inserted: 1, updated: 0 }, error: null }));
+});
+
+describe("ImportPage", () => {
+  it("imports a products CSV with BOM, diacritics and a leading-zero SKU exactly, shows a toast and audits", async () => {
+    mount();
+    await upload("p.csv", `${BOM}sku,description,unit\n00123,Bàn ăn gỗ sồi,pcs`);
+    fireEvent.click(await importBtn());
+    await screen.findByText("1 added, 0 updated");
+    expect(rpcCalls("import_master_data")[0][1]).toEqual({
+      kind: "products",
+      rows: [{ sku: "00123", description: "Bàn ăn gỗ sồi", unit: "pcs" }],
+    });
+    expect(rpcCalls("log_action")[0][1]).toMatchObject({ feature: "Data import", object: "products", view: "import", reason: "p.csv" });
+  });
+
+  it("keeps Import disabled while errors remain, marks the cell, and enables after remapping", async () => {
+    mount();
+    await upload("p.csv", "sku,description,other\nA1,Chair,pcs");
+    const btn = await importBtn();
+    expect(btn).toBeDisabled(); // unit is not matched
+    expect(screen.getByRole("alert")).toHaveTextContent("Row 1 · Unit: Required");
+    fireEvent.change(screen.getByLabelText("Unit *"), { target: { value: "2" } });
+    expect(await importBtn()).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("flags bad cells in the preview", async () => {
+    mount();
+    fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "orders" } });
+    await upload("o.csv", "order_ref,customer_code,sku,quantity,unit,currency,destination,due_date\nSO-1,C1,A,12x,pcs,USD,SG,31/02/2027");
+    const row = (await screen.findAllByRole("row"))[1];
+    expect(within(row).getByText("Not a valid number")).toBeInTheDocument();
+    expect(within(row).getByText("Use DD/MM/YYYY or YYYY-MM-DD")).toBeInTheDocument();
+    expect(await importBtn()).toBeDisabled();
+  });
+
+  it("surfaces a server error readably and keeps the data for retry", async () => {
+    h.rpc.mockImplementation(async () => ({ data: null, error: new Error("row 1: unknown customer code C9") }));
+    mount();
+    await upload("p.csv", "sku,description,unit\nA,B,C");
+    fireEvent.click(await importBtn());
+    expect(await screen.findByText("row 1: unknown customer code C9")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing was changed/)).toBeInTheDocument();
+    expect(rpcCalls("log_action")).toHaveLength(0);
+    expect(await importBtn()).toBeEnabled();
+  });
+
+  it("rejects .xls, other types and files over 10 MB with a message", async () => {
+    mount();
+    await upload("a.xls", "x");
+    expect(await screen.findByText(/\.xls files are not supported/)).toBeInTheDocument();
+    await upload("a.pdf", "x");
+    expect(await screen.findByText("Choose a .csv or .xlsx file.")).toBeInTheDocument();
+    await upload("big.csv", "sku\n1", 10 * 1024 * 1024 + 1);
+    expect(await screen.findByText("This file is over the 10 MB limit.")).toBeInTheDocument();
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("warns about overwrite when importing orders and switches the field set", async () => {
+    mount();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "orders" } });
+    expect(screen.getByRole("note")).toHaveTextContent("Header fields the file leaves empty");
+    await upload("o.csv", "No.,Qty\nA,1");
+    await screen.findByLabelText("Quantity *");
+    expect(screen.getByLabelText("SKU *")).toHaveValue("0");
+    expect(screen.getByLabelText("Quantity *")).toHaveValue("1");
+  });
+
+  it("renders in Vietnamese", async () => {
+    mount("vi");
+    expect(screen.getByLabelText("Bạn muốn nhập dữ liệu gì?")).toBeInTheDocument();
+    await upload("p.csv", "sku,description,unit\nA,B,C");
+    fireEvent.click(await screen.findByRole("button", { name: "Nhập 1 dòng" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đã thêm 1, cập nhật 0"));
+  });
+});

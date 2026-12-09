@@ -9,7 +9,7 @@ import { allViews, canAccess, viewPaths, viewTitles, type View } from "./access"
 import { AppShell } from "./AppShell";
 import { ExplicitSignOutContext } from "./explicitSignOut";
 import { LockedView } from "./LockedView";
-import { PlaceholderPage } from "./PlaceholderPage";
+import { ImportPage } from "../features/admin/ImportPage";
 import { AuditPage } from "../features/audit/AuditPage";
 import { NotificationsPage } from "../features/notifications/NotificationsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
@@ -177,8 +177,7 @@ const pageFor = (view: View): ReactNode => {
     case "settings":
       return <SettingsPage />;
     case "import":
-      // Data import arrives in Task 12.
-      return <PlaceholderPage view={view} />;
+      return <ImportPage />;
     default:
       return <DemoOnly view={view} page={demoPages[view]} />;
   }

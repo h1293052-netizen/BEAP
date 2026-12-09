@@ -1,0 +1,266 @@
+import { useMemo, useState } from "react";
+import { viewTitles } from "../../app/access";
+import {
+  guessMapping,
+  importFields,
+  parseCsv,
+  parseXlsx,
+  validateRows,
+  type ImportKind,
+} from "../../domain/import";
+import { useT } from "../../i18n";
+import { Button, Card, Field, Icon, useToast } from "../../ui";
+import { importMasterData, logImport } from "./api";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const PREVIEW_ROWS = 20;
+const SHOWN_ERRORS = 10;
+
+const kindLabels: Record<ImportKind, string> = {
+  products: "Products",
+  customers: "Customers",
+  orders: "Orders (one row per line)",
+};
+
+type Loaded = { name: string; headers: string[]; rows: string[][] };
+
+export function ImportPage() {
+  const t = useT();
+  const toast = useToast();
+  const [kind, setKind] = useState<ImportKind>("products");
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [mapping, setMapping] = useState<Record<string, number | null>>({});
+  const [fileError, setFileError] = useState("");
+  const [serverError, setServerError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const fields = importFields[kind];
+  const result = useMemo(
+    () => (loaded ? validateRows(kind, loaded.rows, mapping) : null),
+    [loaded, kind, mapping],
+  );
+
+  const reset = () => {
+    setLoaded(null);
+    setMapping({});
+    setFileError("");
+    setServerError("");
+  };
+
+  const changeKind = (k: ImportKind) => {
+    setKind(k);
+    setServerError("");
+    if (loaded) setMapping(guessMapping(loaded.headers, k));
+  };
+
+  async function onFile(file: File | undefined) {
+    reset();
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".xls")) return setFileError(t("Legacy .xls files are not supported. Save the file as .xlsx or .csv and try again."));
+    if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) return setFileError(t("Choose a .csv or .xlsx file."));
+    if (file.size > MAX_BYTES) return setFileError(t("This file is over the 10 MB limit."));
+    try {
+      let table: string[][];
+      if (lower.endsWith(".csv")) {
+        const text = await file.text();
+        if (text.includes("�"))
+          return setFileError(t("This file is not UTF-8 text. Save it as CSV UTF-8 and try again."));
+        table = parseCsv(text);
+      } else {
+        table = await parseXlsx(file);
+      }
+      if (table.length < 2) return setFileError(t("The file has no data rows."));
+      const [headers, ...rows] = table;
+      setLoaded({ name: file.name, headers, rows });
+      setMapping(guessMapping(headers, kind));
+    } catch {
+      setFileError(t("Could not read this file. Check that it is a valid spreadsheet."));
+    }
+  }
+
+  async function runImport() {
+    if (!loaded || !result || result.errors.length || !result.valid.length) return;
+    setBusy(true);
+    setServerError("");
+    let res;
+    try {
+      res = await importMasterData(kind, result.valid);
+    } catch (e) {
+      setServerError(e instanceof Error && e.message ? e.message : t("Could not import this file. Try again."));
+      setBusy(false);
+      return;
+    }
+    toast.show(t("{inserted} added, {updated} updated", { inserted: res.inserted, updated: res.updated }));
+    try {
+      await logImport(kind, res, loaded.name);
+    } catch {
+      toast.show(t("Imported, but the audit record could not be saved."));
+    }
+    setBusy(false);
+    reset();
+  }
+
+  const errorAt = (row: number, field: string) =>
+    result?.errors.find((e) => e.row === row && e.field === field)?.message;
+  const mappedFields = fields.filter((f) => mapping[f.key] != null);
+  const label = (key: string) => t(fields.find((f) => f.key === key)?.label ?? key);
+  const warnOrders = kind === "orders";
+
+  return (
+    <>
+      <div className="page-header">
+        <div>
+          <h1>{t(viewTitles.import)}</h1>
+          <p>{t("Load master data exported from NAV as a spreadsheet.")}</p>
+        </div>
+      </div>
+
+      <Card>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
+          <Field label={t("What are you importing?")}>
+            <select value={kind} onChange={(e) => changeKind(e.target.value as ImportKind)}>
+              {(Object.keys(kindLabels) as ImportKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {t(kindLabels[k])}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("File")} hint={t("CSV or XLSX, up to 10 MB")}>
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              onChange={(e) => {
+                void onFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </Field>
+        </div>
+        {warnOrders && (
+          <div className="alert warning" role="note">
+            <Icon name="alert" size={16} />
+            <div>
+              <b>{t("Re-importing an order replaces it")}</b>
+              <p>
+                {t(
+                  "Orders that already exist are overwritten, including their lines. Header fields the file leaves empty (destination, consignee, currency, due date) are cleared.",
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+        {fileError && (
+          <div className="alert error" role="alert">
+            <Icon name="alert" size={16} />
+            <div>
+              <b>{fileError}</b>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {loaded && result && (
+        <>
+          <Card>
+            <h3>{t("Match columns")}</h3>
+            <p>{t("{file}: {count} data rows", { file: loaded.name, count: loaded.rows.length })}</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
+              {fields.map((f) => (
+                <Field key={f.key} label={`${t(f.label)}${f.required ? " *" : ""}`}>
+                  <select
+                    value={mapping[f.key] ?? ""}
+                    onChange={(e) =>
+                      setMapping((m) => ({ ...m, [f.key]: e.target.value === "" ? null : Number(e.target.value) }))
+                    }
+                  >
+                    <option value="">{t("Not in file")}</option>
+                    {loaded.headers.map((h, i) => (
+                      <option key={i} value={i}>
+                        {h || `(${i + 1})`}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
+            <h3>{t("Preview")}</h3>
+            {result.errors.length > 0 && (
+              <div className="alert error" role="alert">
+                <Icon name="alert" size={16} />
+                <div>
+                  <b>{t("{count} problems to fix before importing", { count: result.errors.length })}</b>
+                  {result.errors.slice(0, SHOWN_ERRORS).map((e) => (
+                    <p key={`${e.row}-${e.field}`}>
+                      {t("Row {row}", { row: e.row })} · {label(e.field)}: {t(e.message)}
+                    </p>
+                  ))}
+                  {result.errors.length > SHOWN_ERRORS && (
+                    <p>{t("and {count} more", { count: result.errors.length - SHOWN_ERRORS })}</p>
+                  )}
+                </div>
+              </div>
+            )}
+            {serverError && (
+              <div className="alert error" role="alert">
+                <Icon name="alert" size={16} />
+                <div>
+                  <b>{t("The server rejected this import. Nothing was changed.")}</b>
+                  <p>{serverError}</p>
+                </div>
+              </div>
+            )}
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    {mappedFields.map((f) => (
+                      <th key={f.key}>{t(f.label)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {loaded.rows.slice(0, PREVIEW_ROWS).map((cells, i) => (
+                    <tr key={i}>
+                      <td>{i + 1}</td>
+                      {mappedFields.map((f) => {
+                        const msg = errorAt(i + 1, f.key);
+                        return (
+                          <td key={f.key} title={msg ? t(msg) : undefined} aria-invalid={msg ? true : undefined}
+                            style={msg ? { background: "var(--red-soft)" } : undefined}>
+                            {cells[mapping[f.key] as number] ?? ""}
+                            {msg && <small>{t(msg)}</small>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {loaded.rows.length > PREVIEW_ROWS && (
+              <small>{t("Showing the first {count} rows", { count: PREVIEW_ROWS })}</small>
+            )}
+            <div className="button-row" style={{ marginTop: 12 }}>
+              <Button
+                icon="upload"
+                onClick={() => void runImport()}
+                disabled={busy || result.errors.length > 0 || result.valid.length === 0}
+              >
+                {t("Import {count} rows", { count: result.valid.length })}
+              </Button>
+              <Button variant="ghost" onClick={reset} disabled={busy}>
+                {t("Cancel")}
+              </Button>
+            </div>
+          </Card>
+        </>
+      )}
+    </>
+  );
+}
