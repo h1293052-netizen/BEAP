@@ -1,13 +1,14 @@
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const state = {
     session: null as null | { user: { id: string; email: string } },
     profile: null as null | Record<string, unknown>,
-    signInError: null as null | { message: string },
+    signInError: null as null | { message: string; status?: number; code?: string; name?: string },
+    signInThrows: false,
     listener: null as null | ((event: string, session: unknown) => void),
     profileError: false,
     gate: null as null | Promise<void>,
@@ -19,6 +20,7 @@ const h = vi.hoisted(() => {
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     }),
     signInWithPassword: vi.fn(async () => {
+      if (state.signInThrows) throw new TypeError("Failed to fetch");
       if (state.signInError) return { data: { session: null }, error: state.signInError };
       state.session = { user: { id: "u1", email: "grace@kodaflow.demo" } };
       return { data: { session: state.session }, error: null };
@@ -49,6 +51,7 @@ vi.mock("../lib/supabase", () => ({
 }));
 
 import { PreferencesProvider } from "../prefs/PreferencesProvider";
+import { reportIfAccessDenied } from "./accessDenied";
 import { AccountDisabled, AuthError, AuthProvider, useAuth } from "./AuthProvider";
 import { LoginPage } from "./LoginPage";
 
@@ -103,6 +106,7 @@ beforeEach(() => {
   h.state.session = null;
   h.state.profile = { ...baseProfile };
   h.state.signInError = null;
+  h.state.signInThrows = false;
   h.state.listener = null;
   h.state.profileError = false;
   h.state.gate = null;
@@ -128,11 +132,33 @@ describe("LoginPage validation", () => {
   });
 
   it("shows the invalid-credentials message", async () => {
-    h.state.signInError = { message: "Invalid login credentials" };
+    h.state.signInError = { message: "Invalid login credentials", status: 400, code: "invalid_credentials" };
     renderLogin();
     await screen.findByRole("heading", { name: "Sign in" });
     fill("grace@kodaflow.demo", "wrong");
     expect(await screen.findByText("Email or password is incorrect.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a network failure", { message: "Failed to fetch", status: 0, name: "AuthRetryableFetchError" }],
+    ["a server error", { message: "Internal Server Error", status: 500, code: "unexpected_failure" }],
+    ["rate limiting", { message: "Too many requests", status: 429, code: "over_request_rate_limit" }],
+  ])("does not blame the password for %s", async (_label, err) => {
+    h.state.signInError = err;
+    renderLogin();
+    await screen.findByRole("heading", { name: "Sign in" });
+    fill("grace@kodaflow.demo", "demo1234");
+    expect(await screen.findByText("Could not sign in right now. Try again.")).toBeInTheDocument();
+    expect(screen.queryByText("Email or password is incorrect.")).not.toBeInTheDocument();
+  });
+
+  it("shows the unavailable message when the sign-in request throws", async () => {
+    h.state.signInThrows = true;
+    renderLogin();
+    await screen.findByRole("heading", { name: "Sign in" });
+    fill("grace@kodaflow.demo", "demo1234");
+    expect(await screen.findByText("Could not sign in right now. Try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 });
 
@@ -240,5 +266,82 @@ describe("AuthProvider", () => {
     h.state.profileError = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("signedIn"));
+  });
+
+});
+
+describe("AuthProvider: account disabled during a session", () => {
+  const profileCalls = () => h.from.mock.calls.filter((c) => (c as unknown[])[0] === "profiles").length;
+  const mountSignedIn = async () => {
+    h.state.session = { user: { id: "u1", email: "grace@kodaflow.demo" } };
+    render(
+      <AuthProvider>
+        <Status />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("signedIn"));
+  };
+  const becomeVisible = () =>
+    act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  let now = 1_000_000;
+  let clock: { mockRestore(): void };
+  beforeEach(() => {
+    now += 10 * 60_000;
+    clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+  afterEach(() => clock.mockRestore());
+
+  it("re-checks the profile on TOKEN_REFRESHED and shows disabled", async () => {
+    await mountSignedIn();
+    h.state.profile = { ...baseProfile, disabled: true };
+    await act(async () => {
+      h.state.listener?.("TOKEN_REFRESHED", h.state.session);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("disabled"));
+  });
+
+  it("re-checks when the tab becomes visible, at most once per 60 seconds", async () => {
+    await mountSignedIn();
+    const before = profileCalls();
+    await becomeVisible();
+    expect(profileCalls()).toBe(before + 1);
+    now += 30_000;
+    await becomeVisible();
+    expect(profileCalls()).toBe(before + 1);
+    now += 31_000;
+    h.state.profile = { ...baseProfile, disabled: true };
+    await becomeVisible();
+    expect(profileCalls()).toBe(before + 2);
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("disabled"));
+  });
+
+  it("re-checks when feature code reports an access-denied error; a missing profile shows disabled", async () => {
+    await mountSignedIn();
+    const before = profileCalls();
+    reportIfAccessDenied({ code: "PGRST116", message: "not found" });
+    expect(profileCalls()).toBe(before);
+    h.state.profile = null;
+    await act(async () => {
+      reportIfAccessDenied({ code: "42501", message: "not allowed: no active profile" });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("disabled"));
+  });
+
+  it("stays signed in when the re-check itself fails or the profile is still active", async () => {
+    await mountSignedIn();
+    h.state.profileError = true;
+    await act(async () => {
+      reportIfAccessDenied({ message: "not allowed: no active profile" });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("signedIn");
+    h.state.profileError = false;
+    await becomeVisible();
+    expect(screen.getByTestId("status")).toHaveTextContent("signedIn");
   });
 });

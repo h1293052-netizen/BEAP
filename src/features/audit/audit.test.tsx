@@ -56,6 +56,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: { from: h.from, rpc: h.rpc } })
 vi.mock("../../auth/AuthProvider", () => ({ useAuth: () => ({ profile: { id: "u1", workspace: "demo", role: "planning_supervisor" } }) }));
 
 import { I18nProvider } from "../../i18n";
+import { onAccessDenied } from "../../auth/accessDenied";
 import { auditSearchFilter, logAction } from "./api";
 import { AuditPage } from "./AuditPage";
 
@@ -178,6 +179,14 @@ describe("logAction", () => {
     // undefined is dropped from the JSON body, so the server default (null) applies.
     expect([args.original, args.effective, args.reason]).toEqual([undefined, undefined, undefined]);
     expect(JSON.parse(JSON.stringify(args))).toEqual({ feature: "F", object: "O", action: "A", view: "audit" });
+  });
+  it("reports a 'no active profile' refusal so the account is re-checked", async () => {
+    const denied = vi.fn();
+    const stop = onAccessDenied(denied);
+    h.rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "not allowed: no active profile" } } as never);
+    await expect(logAction({ feature: "F", object: "O", action: "A", view: "audit" })).rejects.toBeTruthy();
+    expect(denied).toHaveBeenCalledTimes(1);
+    stop();
   });
   it("throws when the procedure fails", async () => {
     h.rpc.mockResolvedValueOnce({ data: null, error: { message: "no" } } as never);

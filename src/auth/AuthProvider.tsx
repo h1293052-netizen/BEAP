@@ -12,6 +12,7 @@ import { Empty, ErrorState } from "../ui";
 import { useT } from "../i18n";
 import { supabase } from "../lib/supabase";
 import type { Database } from "../lib/database.types";
+import { onAccessDenied, reportIfAccessDenied } from "./accessDenied";
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type AuthStatus = "loading" | "signedOut" | "signedIn" | "disabled" | "error";
@@ -28,7 +29,16 @@ export type AuthValue = {
   retry(): void;
   /** Replace the provider-owned profile (e.g. after saving preferences). */
   setProfile(p: Profile): void;
+  /**
+   * Feature code calls this with a failed request's error: an access-denied
+   * error (42501, "no active profile") makes the provider re-check the
+   * profile, so an account disabled mid-session shows Account disabled.
+   */
+  reportAccessError(error: unknown): void;
 };
+
+/** Visibility re-checks run at most this often. */
+const RECHECK_MS = 60_000;
 
 const AuthContext = createContext<AuthValue | null>(null);
 
@@ -36,6 +46,18 @@ export function useAuth(): AuthValue {
   const v = useContext(AuthContext);
   if (!v) throw new Error("useAuth must be used inside <AuthProvider>");
   return v;
+}
+
+/**
+ * Maps a failed sign-in to what the user should be told. Only a client error
+ * from the auth server (wrong credentials) is "invalid"; a network failure,
+ * rate limit or server error is "unavailable".
+ */
+function signInFailure(error: { status?: number; code?: string; message?: string }): "invalid" | "unavailable" {
+  if (error.code === "invalid_credentials" || error.code === "invalid_grant") return "invalid";
+  const status = error.status ?? 0;
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return "invalid";
+  return "unavailable";
 }
 
 /** `error` is set for a failed query; a missing row is `{ profile: null, error: false }`. */
@@ -65,6 +87,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const request = useRef(0);
   const lastSession = useRef<SessionLike>(null);
   const alive = useRef(true);
+  const statusRef = useRef<AuthStatus>("loading");
+  statusRef.current = status;
+  const lastRecheck = useRef(0);
+  const rechecking = useRef(false);
 
   const apply = useCallback((p: Profile | null) => {
     setProfile(p);
@@ -91,6 +117,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [apply],
   );
 
+  /**
+   * Re-reads the signed-in user's profile without leaving the app. A disabled
+   * or missing profile shows Account disabled; a failed read changes nothing.
+   */
+  const recheck = useCallback(async () => {
+    const session = lastSession.current;
+    if (!session || rechecking.current) return;
+    if (statusRef.current !== "signedIn" && statusRef.current !== "disabled") return;
+    rechecking.current = true;
+    lastRecheck.current = Date.now();
+    const id = request.current;
+    try {
+      const { profile: p, error } = await fetchProfile(session.user.id);
+      if (!alive.current || id !== request.current || error) return;
+      if (!p) {
+        setProfile(null);
+        setStatus("disabled");
+      } else apply(p);
+    } finally {
+      rechecking.current = false;
+    }
+  }, [apply]);
+
+  const throttledRecheck = useCallback(() => {
+    if (Date.now() - lastRecheck.current < RECHECK_MS) return;
+    void recheck();
+  }, [recheck]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") throttledRecheck();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const stop = onAccessDenied(() => void recheck());
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      stop();
+    };
+  }, [recheck, throttledRecheck]);
+
   useEffect(() => {
     alive.current = true;
     void supabase.auth.getSession().then(({ data }) => {
@@ -106,13 +172,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (event === "SIGNED_IN" && !signingIn.current) {
         // Defer: never call supabase from inside the auth callback synchronously.
         setTimeout(() => void load(session), 0);
+      } else if (event === "TOKEN_REFRESHED" && session) {
+        lastSession.current = session;
+        setTimeout(() => void recheck(), 0);
       }
     });
     return () => {
       alive.current = false;
       data.subscription.unsubscribe();
     };
-  }, [apply, load]);
+  }, [apply, load, recheck]);
 
   const retry = useCallback(() => {
     setStatus("loading");
@@ -124,11 +193,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signingIn.current = true;
       const id = ++request.current;
       try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: rawEmail,
-          password,
-        });
-        if (error || !data.session) return { error: "invalid" };
+        let data, error;
+        try {
+          ({ data, error } = await supabase.auth.signInWithPassword({ email: rawEmail, password }));
+        } catch {
+          return { error: "unavailable" };
+        }
+        if (error) return { error: signInFailure(error) };
+        if (!data.session) return { error: "unavailable" };
         const { profile: p, error: fetchError } = await fetchProfile(data.session.user.id);
         if (fetchError || !p || p.disabled) {
           await supabase.auth.signOut();
@@ -160,9 +232,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [apply]);
 
+  const reportAccessError = useCallback((error: unknown) => void reportIfAccessDenied(error), []);
+
   const value = useMemo(
-    () => ({ status, profile, signIn, signOut, retry, setProfile: apply }),
-    [status, profile, signIn, signOut, retry, apply],
+    () => ({ status, profile, signIn, signOut, retry, setProfile: apply, reportAccessError }),
+    [status, profile, signIn, signOut, retry, apply, reportAccessError],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -13,6 +13,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: { rpc: h.rpc } }));
 import { I18nProvider } from "../../i18n";
 import { ToastProvider } from "../../ui";
 import { xlsx } from "../../domain/xlsxFixture";
+import { onAccessDenied } from "../../auth/accessDenied";
 import { ImportPage } from "./ImportPage";
 
 const BOM = "﻿";
@@ -85,6 +86,18 @@ describe("ImportPage", () => {
     expect(screen.getByText(/Nothing was changed/)).toBeInTheDocument();
     expect(rpcCalls("log_action")).toHaveLength(0);
     expect(await importBtn()).toBeEnabled();
+  });
+
+  it("reports an access-denied import error so the account is re-checked", async () => {
+    const denied = vi.fn();
+    const stop = onAccessDenied(denied);
+    h.rpc.mockImplementation(async () => ({ data: null, error: Object.assign(new Error("not allowed: admin only"), { code: "42501" }) }));
+    mount();
+    await upload("p.csv", "sku,description,unit\nA,B,C");
+    fireEvent.click(await importBtn());
+    await screen.findByText("not allowed: admin only");
+    expect(denied).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("shows an error for a CSV with an unclosed quote and imports nothing", async () => {
