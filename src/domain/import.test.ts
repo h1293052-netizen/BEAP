@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { xlsx } from "./xlsxFixture";
-import { CsvParseError, guessMapping, importFields, parseCsv, parseXlsx, parseXlsxDetailed, validateRows, type ImportKind } from "./import";
+import { CsvParseError, guessMapping, importFields, parseCsv, parseNumber, parseXlsx, parseXlsxDetailed, validateRows, type ImportKind } from "./import";
 
 const BOM = "﻿";
 
@@ -33,8 +33,8 @@ const orderRow = (sku: string, qty: string, extra: Partial<Record<number, string
 };
 
 describe("validateRows", () => {
-  it("keeps leading zeros and parses thousands", () => {
-    const { valid, errors } = validateRows("orders", [orderRow("00123", "1,200")], ordersMapping);
+  it("keeps leading zeros and parses comma thousands under the default 1,200.50 format", () => {
+    const { valid, errors } = validateRows("orders", [orderRow("00123", "1,200")], ordersMapping, "comma-point");
     expect(errors).toEqual([]);
     expect(valid[0].sku).toBe("00123");
     expect(valid[0].quantity).toBe(1200);
@@ -46,6 +46,33 @@ describe("validateRows", () => {
     expect(ok.valid.map((r) => r.quantity)).toEqual([1200.5, 12]);
     const bad = validateRows("orders", [orderRow("A", "12abc")], ordersMapping);
     expect(bad.errors).toEqual([{ row: 1, field: "quantity", message: "Not a valid number" }]);
+  });
+
+  it("defaults to the 1,200.50 format: a point is the decimal separator", () => {
+    const { valid } = validateRows("orders", [orderRow("A", "1,200"), orderRow("B", "1.200"), orderRow("C", "1,234.5")], ordersMapping);
+    expect(valid.map((r) => r.quantity)).toEqual([1200, 1.2, 1234.5]);
+    const bad = validateRows("orders", [orderRow("A", "1,5")], ordersMapping);
+    expect(bad.errors).toEqual([{ row: 1, field: "quantity", message: "Not a valid number" }]);
+  });
+
+  it("reads the 1.200,50 format: point thousands, comma decimals", () => {
+    const rows = ["1.200", "1,5", "1.200,50", "1 200,5", "12", "0,25", "1.234.567"].map((q, i) => orderRow(`S${i}`, q));
+    const { valid, errors } = validateRows("orders", rows, ordersMapping, "point-comma");
+    expect(errors).toEqual([]);
+    expect(valid.map((r) => r.quantity)).toEqual([1200, 1.5, 1200.5, 1200.5, 12, 0.25, 1234567]);
+  });
+
+  it("rejects numbers written in the other format instead of misreading them", () => {
+    const vi = validateRows("orders", [orderRow("A", "1,200.50"), orderRow("B", "1200.5")], ordersMapping, "point-comma");
+    expect(vi.errors.map((e) => e.row)).toEqual([1, 2]);
+    const en = validateRows("orders", [orderRow("A", "1.200,50")], ordersMapping, "comma-point");
+    expect(en.errors.map((e) => e.row)).toEqual([1]);
+  });
+
+  it("parseNumber is exported for the preview and follows the chosen format", () => {
+    expect(parseNumber("1.200", "comma-point")).toBe(1.2);
+    expect(parseNumber("1.200", "point-comma")).toBe(1200);
+    expect(parseNumber("abc", "point-comma")).toBeNull();
   });
 
   it("reports missing required fields by row", () =>

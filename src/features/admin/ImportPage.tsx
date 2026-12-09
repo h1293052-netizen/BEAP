@@ -5,9 +5,11 @@ import {
   guessMapping,
   importFields,
   parseCsv,
+  parseNumber,
   parseXlsxDetailed,
   validateRows,
   type ImportKind,
+  type NumberFormat,
 } from "../../domain/import";
 import { useT } from "../../i18n";
 import { Button, Card, Field, Icon, useToast } from "../../ui";
@@ -23,7 +25,12 @@ const kindLabels: Record<ImportKind, string> = {
   orders: "Orders (one row per line)",
 };
 
-type Loaded = { name: string; headers: string[]; rows: string[][]; formatsUnreadable: boolean };
+type Loaded = { name: string; headers: string[]; rows: string[][]; formatsUnreadable: boolean; csv: boolean };
+
+const numberFormatLabels: Record<NumberFormat, string> = {
+  "comma-point": "1,200.50 (point for decimals)",
+  "point-comma": "1.200,50 (comma for decimals)",
+};
 
 export function ImportPage() {
   const t = useT();
@@ -34,11 +41,15 @@ export function ImportPage() {
   const [fileError, setFileError] = useState("");
   const [serverError, setServerError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [numberFormat, setNumberFormat] = useState<NumberFormat>("comma-point");
 
   const fields = importFields[kind];
+  // XLSX number cells arrive as stored digits (point decimals), whatever the
+  // sheet's display locale, so the choice only applies to CSV text.
+  const format: NumberFormat = loaded?.csv ? numberFormat : "comma-point";
   const result = useMemo(
-    () => (loaded ? validateRows(kind, loaded.rows, mapping) : null),
-    [loaded, kind, mapping],
+    () => (loaded ? validateRows(kind, loaded.rows, mapping, format) : null),
+    [loaded, kind, mapping, format],
   );
 
   const reset = () => {
@@ -76,7 +87,7 @@ export function ImportPage() {
       }
       if (table.length < 2) return setFileError(t("The file has no data rows."));
       const [headers, ...rows] = table;
-      setLoaded({ name: file.name, headers, rows, formatsUnreadable });
+      setLoaded({ name: file.name, headers, rows, formatsUnreadable, csv: lower.endsWith(".csv") });
       setMapping(guessMapping(headers, kind));
     } catch (e) {
       if (e instanceof CsvParseError)
@@ -172,6 +183,19 @@ export function ImportPage() {
           <Card>
             <h3>{t("Match columns")}</h3>
             <p>{t("{file}: {count} data rows", { file: loaded.name, count: loaded.rows.length })}</p>
+            {loaded.csv && (
+              <div style={{ maxWidth: 320, marginBottom: 12 }}>
+                <Field label={t("Number format")} hint={t("How numbers are written in this CSV file.")}>
+                  <select value={numberFormat} onChange={(e) => setNumberFormat(e.target.value as NumberFormat)}>
+                    {(Object.keys(numberFormatLabels) as NumberFormat[]).map((f) => (
+                      <option key={f} value={f}>
+                        {t(numberFormatLabels[f])}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
               {fields.map((f) => (
                 <Field key={f.key} label={`${t(f.label)}${f.required ? " *" : ""}`}>
@@ -247,10 +271,17 @@ export function ImportPage() {
                       <td>{i + 1}</td>
                       {mappedFields.map((f) => {
                         const msg = errorAt(i + 1, f.key);
+                        const raw = cells[mapping[f.key] as number] ?? "";
+                        // Number columns show the value as it will be imported; the file's text is in the title.
+                        const parsed = f.type === "number" && !msg && raw.trim() ? parseNumber(raw.trim(), format) : null;
                         return (
-                          <td key={f.key} title={msg ? t(msg) : undefined} aria-invalid={msg ? true : undefined}
-                            style={msg ? { background: "var(--red-soft)" } : undefined}>
-                            {cells[mapping[f.key] as number] ?? ""}
+                          <td
+                            key={f.key}
+                            title={msg ? t(msg) : parsed !== null ? t("In file: {raw}", { raw }) : undefined}
+                            aria-invalid={msg ? true : undefined}
+                            style={msg ? { background: "var(--red-soft)" } : undefined}
+                          >
+                            {parsed !== null ? String(parsed) : raw}
                             {msg && <small>{t(msg)}</small>}
                           </td>
                         );

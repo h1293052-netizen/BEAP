@@ -109,4 +109,9 @@ export const vi: Record<string, string> = {
   "Load more": "Tải thêm",
   "Could not update your notifications. Try again.": "Không thể cập nhật thông báo của bạn. Hãy thử lại.",
   "Filter": "Bộ lọc",
+  "Number format": "Định dạng số",
+  "How numbers are written in this CSV file.": "Cách viết số trong tệp CSV này.",
+  "1,200.50 (point for decimals)": "1,200.50 (dấu chấm thập phân)",
+  "1.200,50 (comma for decimals)": "1.200,50 (dấu phẩy thập phân)",
+  "In file: {raw}": "Trong tệp: {raw}",
 };

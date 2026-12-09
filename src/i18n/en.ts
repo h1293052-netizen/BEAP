@@ -93,4 +93,9 @@ export const en: Record<string, string> = {
   "Load more": "Load more",
   "Could not update your notifications. Try again.": "Could not update your notifications. Try again.",
   "Filter": "Filter",
+  "Number format": "Number format",
+  "How numbers are written in this CSV file.": "How numbers are written in this CSV file.",
+  "1,200.50 (point for decimals)": "1,200.50 (point for decimals)",
+  "1.200,50 (comma for decimals)": "1.200,50 (comma for decimals)",
+  "In file: {raw}": "In file: {raw}",
 };

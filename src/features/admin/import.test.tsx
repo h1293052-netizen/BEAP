@@ -152,10 +152,41 @@ describe("ImportPage", () => {
     expect(JSON.parse(JSON.stringify(row))).toHaveProperty("consignee", null);
   });
 
+  it("reads numbers in the chosen format and previews the parsed value with the file text in a title", async () => {
+    mount();
+    fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "orders" } });
+    await upload("o.csv", "order_ref,customer_code,sku,quantity,unit,currency,destination,unit_price\nSO-1,C1,A,1.200,pcs,USD,SG,\"1,5\"");
+    const format = await screen.findByLabelText(/^Number format/);
+    expect(format).toHaveValue("comma-point");
+    // Default 1,200.50: "1.200" is 1.2 and "1,5" is not a number.
+    let row = (await screen.findAllByRole("row"))[1];
+    expect(within(row).getByTitle("In file: 1.200")).toHaveTextContent(/^1\.2$/);
+    expect(within(row).getByText("Not a valid number")).toBeInTheDocument();
+    fireEvent.change(format, { target: { value: "point-comma" } });
+    row = screen.getAllByRole("row")[1];
+    expect(within(row).getByTitle("In file: 1.200")).toHaveTextContent(/^1200$/);
+    expect(within(row).getByTitle("In file: 1,5")).toHaveTextContent(/^1\.5$/);
+    fireEvent.click(await importBtn());
+    await screen.findByText("1 added, 0 updated");
+    expect(rpcCalls("import_master_data")[0][1].rows).toMatchObject([{ quantity: 1200, unit_price: 1.5 }]);
+  });
+
+  it("offers the number format for CSV only (XLSX numbers are read as stored)", async () => {
+    mount();
+    const rows =
+      `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>` +
+      `<row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" t="s"><v>1</v></c><c r="C2" t="s"><v>2</v></c></row>`;
+    await upload("p.xlsx", xlsx(rows, ["sku", "description", "unit", "A1"]));
+    await importBtn();
+    expect(screen.queryByLabelText(/^Number format/)).not.toBeInTheDocument();
+  });
+
   it("renders in Vietnamese", async () => {
     mount("vi");
     expect(screen.getByLabelText("Bạn muốn nhập dữ liệu gì?")).toBeInTheDocument();
     await upload("p.csv", "sku,description,unit\nA,B,C");
+    expect(await screen.findByLabelText(/^Định dạng số/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "1.200,50 (dấu phẩy thập phân)" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Nhập 1 dòng" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đã thêm 1, cập nhật 0"));
   });
