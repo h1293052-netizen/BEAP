@@ -40,4 +40,51 @@ describe("planning", () => {
   });
   it("non-integer qty is not ready", () =>
     expect(readiness({ qty: 10.5, perUnit: 1, hoursPerUnit: 0.1, capacityHours: 8, moq: 1, wastageRate: 0, leftoverStock: 100 }).ready).toBe(false));
+
+  describe("exact rounding (no floating-point off-by-one)", () => {
+    it("21 @ 30% → 30, 465 @ 7% → 500, 930 @ 7% → 1000", () => {
+      expect(grossRequirement(21, 0.3)).toBe(30);
+      expect(grossRequirement(465, 0.07)).toBe(500);
+      expect(grossRequirement(930, 0.07)).toBe(1000);
+    });
+
+    it("matches an exact rational reference for n = 1..2000 at every whole-percent rate 0..50%", () => {
+      const mismatches: string[] = [];
+      for (let p = 0; p <= 50; p++)
+        for (let n = 1; n <= 2000; n++) {
+          // ceil(n / (1 - p/100)) = ceil(100n / (100 - p)), in integers.
+          const ref = Math.floor((100 * n + (100 - p) - 1) / (100 - p));
+          const got = grossRequirement(n, p / 100);
+          if (got !== ref) mismatches.push(`${n}@${p}%: ${got} != ${ref}`);
+        }
+      expect(mismatches.slice(0, 5)).toEqual([]);
+    });
+
+    it("handles fractional rates and quantities exactly", () => {
+      expect(grossRequirement(100, 0.1255)).toBe(115); // 100 / 0.8745 = 114.35…
+      expect(grossRequirement(87.45, 0.1255)).toBe(100); // exactly 100
+      expect(grossRequirement(0, 0.2)).toBe(0);
+    });
+
+    it("readiness().needed uses the same exact rule", () => {
+      const base = { hoursPerUnit: 0.5, capacityHours: 8, moq: 1, leftoverStock: 1000 };
+      expect(readiness({ ...base, qty: 21, perUnit: 1, wastageRate: 0.3 }).needed).toBe(30);
+      expect(readiness({ ...base, qty: 93, perUnit: 10, wastageRate: 0.07 }).needed).toBe(1000);
+      expect(readiness({ ...base, qty: 10, perUnit: 0.3, wastageRate: 0.25 }).needed).toBe(4);
+    });
+
+    it("completable stock is floored exactly too", () => {
+      // 30 panels at 30% wastage leave exactly 21 usable; 21 units of 1 panel each.
+      const r = readiness({ qty: 1, perUnit: 1, hoursPerUnit: 0, capacityHours: 1, moq: 1, wastageRate: 0.3, leftoverStock: 30 });
+      expect(r.completable).toBe(21);
+      // 500 * (1 - 0.07) is 464.99999999999994 in floating point; exactly 465.
+      expect(readiness({ qty: 1, perUnit: 1, hoursPerUnit: 0, capacityHours: 1, moq: 1, wastageRate: 0.07, leftoverStock: 500 }).completable).toBe(465);
+      expect(readiness({ qty: 1, perUnit: 0.7, hoursPerUnit: 0, capacityHours: 1, moq: 1, wastageRate: 0.3, leftoverStock: 1 }).completable).toBe(1);
+    });
+
+    it("keeps the pinned demo numbers: gap 98 at 10%, gap 120 at 20%", () => {
+      expect(shortageGap(grossRequirement(160, 0.1), availableStock(100, 20), 0)).toBe(98);
+      expect(shortageGap(grossRequirement(160, 0.2), availableStock(100, 20), 0)).toBe(120);
+    });
+  });
 });
