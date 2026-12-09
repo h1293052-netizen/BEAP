@@ -32,7 +32,6 @@ export const vi: Record<string, string> = {
   Administrator: "Quản trị viên",
   "Data import": "Nhập dữ liệu",
   "Not set up yet": "Chưa được thiết lập",
-  "This page will be available in a later update.": "Trang này sẽ có trong bản cập nhật sau.",
   "This area is connected to live data in the next release.":
     "Khu vực này sẽ được kết nối với dữ liệu thật trong bản phát hành tiếp theo.",
   "Could not save to the audit log.": "Không thể lưu vào nhật ký kiểm tra.",
