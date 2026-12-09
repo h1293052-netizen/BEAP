@@ -410,6 +410,25 @@ describe("AuthProvider: re-checks never undo a preference save", () => {
     expect(api.lang).toBe("vi");
   });
 
+  it("a load that started before a save and lands after it does not bring back old prefs", async () => {
+    await mount();
+    let land!: () => void;
+    h.state.gate = new Promise<void>((r) => (land = r));
+    await act(async () => {
+      h.state.listener?.("SIGNED_IN", h.state.session);
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    await act(async () => {
+      await api.update({ lang: "vi" });
+    });
+    expect(api.lang).toBe("vi");
+    await act(async () => {
+      land();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(api.lang).toBe("vi");
+  });
+
   it("a disabled profile still locks when it lands after a save", async () => {
     await mount();
     let land!: () => void;

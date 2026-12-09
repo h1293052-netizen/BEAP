@@ -161,17 +161,17 @@ select throws_ok($$select public.import_master_data('orders', '[
   '22023', 'row 1: order SO-9 has a duplicate line_no 1', 'duplicate line_no rejected');
 
 -- Performance: 10,000 lines (5,000 orders) within the API statement timeout.
--- One untimed warm-up import first (cold caches on a fresh runner), then the
--- timed first import and a timed re-import of the same rows (the upsert path).
+-- An untimed warm-up import of a disjoint key set (WARM-*) primes caches, so the
+-- timed BULK-* import is a real 10k insert and the timed re-import a real 10k upsert.
 select lives_ok($$select public.import_master_data('orders', (
-  select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
+  select jsonb_agg(jsonb_build_object('order_ref', 'WARM-' || (g / 2), 'customer_code', 'C1',
     'sku', 'A-200', 'quantity', 1, 'unit', 'box'))
-  from generate_series(1, 10000) g))$$, 'warm-up 10,000-row orders import');
+  from generate_series(1, 10000) g))$$, 'warm-up 10,000-row orders import (untimed, disjoint keys)');
 set local statement_timeout = '8s';
 select lives_ok($$select public.import_master_data('orders', (
   select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
     'sku', 'A-200', 'quantity', 1, 'unit', 'box'))
-  from generate_series(1, 10000) g))$$, '10,000-row orders import finishes within 8s');
+  from generate_series(1, 10000) g))$$, '10,000-row orders import (insert) finishes within 8s');
 select lives_ok($$select public.import_master_data('orders', (
   select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
     'sku', 'A-200', 'quantity', 1, 'unit', 'box'))

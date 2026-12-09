@@ -7,15 +7,20 @@ test.describe("preferences", () => {
     await page.goto("/settings");
     try {
       // Both saves must be committed before reloading, or the reload races the network.
-      const saved = () =>
-        page.waitForResponse(
-          (r) => r.url().includes("/rest/v1/profiles") && r.request().method() === "PATCH" && r.ok(),
-        );
-      const darkSaved = saved();
+      // Each wait is tied to its own save by the request body.
+      const saved = (field: "theme" | "lang") =>
+        page.waitForResponse((r) => {
+          if (!r.url().includes("/rest/v1/profiles") || r.request().method() !== "PATCH") return false;
+          const body = r.request().postDataJSON() as Record<string, unknown> | null;
+          return !!body && field in body;
+        });
+      const darkSaved = saved("theme");
       await page.getByRole("button", { name: /Dark/ }).click();
-      const langSaved = saved();
+      const langSaved = saved("lang");
       await page.getByRole("button", { name: /Tiếng Việt/ }).click();
-      await Promise.all([darkSaved, langSaved]);
+      const [darkResponse, langResponse] = await Promise.all([darkSaved, langSaved]);
+      expect(darkResponse.ok()).toBe(true);
+      expect(langResponse.ok()).toBe(true);
       await expect(page.locator(".app")).toHaveClass(/dark/);
       await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible();
 

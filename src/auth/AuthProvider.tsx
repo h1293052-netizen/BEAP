@@ -124,6 +124,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [apply],
   );
 
+  /**
+   * Applies a profile read from the server. Unchanged reads keep the current
+   * object; a non-disabled read that began before a local save is dropped as
+   * possibly stale. Disabled or missing always lock.
+   */
+  const applyFetched = useCallback(
+    (p: Profile | null, editsAtStart: number) => {
+      const current = profileRef.current;
+      if (current && p && sameProfile(current, p)) return;
+      if (current && p && !p.disabled && editsAtStart !== localEdits.current) return;
+      apply(p);
+    },
+    [apply],
+  );
+
   const load = useCallback(
     async (session: SessionLike) => {
       const id = ++request.current;
@@ -134,14 +149,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       email.current = session.user.email ?? "";
+      const edits = localEdits.current;
       const { profile: p, error } = await fetchProfile(session.user.id);
       if (!alive.current || id !== request.current) return;
       if (error) {
+        profileRef.current = null;
         setProfile(null);
         setStatus("error");
-      } else apply(p);
+      } else applyFetched(p, edits);
     },
-    [apply],
+    [apply, applyFetched],
   );
 
   /**
