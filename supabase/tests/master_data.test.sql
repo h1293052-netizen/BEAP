@@ -3,7 +3,7 @@
 -- file's keys (SKUs 00123/A-200, order refs SO-1..SO-9), or are workspace
 -- invariants that hold for any data.
 begin;
-select plan(39);
+select plan(50);
 
 insert into auth.users (id, email, aud, role) values
   ('11111111-1111-1111-1111-111111111111', 'grace@test.local', 'authenticated', 'authenticated'),
@@ -54,7 +54,62 @@ select is(public.import_master_data('orders', '[
   {"order_ref":"SO-1","customer_code":"C1","sku":"00123","quantity":4,"unit":"pcs"}]'::jsonb),
   '{"inserted":0,"updated":1}'::jsonb, 're-import of an order updates it');
 select is((select count(*) from public.order_lines l join public.orders o on o.id = l.order_id
-  where o.order_ref = 'SO-1')::int, 1, 'order lines are replaced');
+  where o.order_ref = 'SO-1')::int, 1, 'a line no longer in the file is deleted');
+
+-- Re-import keeps order lines stable (upsert on order_id + line_no) and keeps
+-- header fields the file does not carry (order SO-U1, SO-U2).
+select is(public.import_master_data('orders', '[
+  {"order_ref":"SO-U1","customer_code":"C1","sku":"00123","quantity":1,"unit":"pcs","description":"First","unit_price":2,"destination":"Hanoi","consignee":"Cons A","currency":"USD","due_date":"2027-01-15","late_penalty":true},
+  {"order_ref":"SO-U1","customer_code":"C1","sku":"A-200","quantity":2,"unit":"box"},
+  {"order_ref":"SO-U1","customer_code":"C1","sku":"A-200","quantity":3,"unit":"box"},
+  {"order_ref":"SO-U2","customer_code":"C2","sku":"A-200","quantity":5,"unit":"box","line_no":10},
+  {"order_ref":"SO-U2","customer_code":"C2","sku":"00123","quantity":6,"unit":"pcs","line_no":20}]'::jsonb),
+  '{"inserted":2,"updated":0}'::jsonb, 'upsert fixture orders imported');
+do $$
+begin
+  perform set_config('test.u1_lines', (select string_agg(l.id::text, ',' order by l.line_no)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U1'), true);
+  perform set_config('test.u2_line20', (select l.id::text
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U2' and l.line_no = 20), true);
+  perform set_config('test.so2_lines', (select string_agg(l.id::text, ',' order by l.line_no)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-2'), true);
+end
+$$;
+select is(public.import_master_data('orders', '[
+  {"order_ref":"SO-U1","customer_code":"C1","sku":"00123","quantity":7,"unit":"pcs"},
+  {"order_ref":"SO-U1","customer_code":"C1","sku":"A-200","quantity":8,"unit":"box"},
+  {"order_ref":"SO-U2","customer_code":"C2","sku":"00123","quantity":9,"unit":"pcs","line_no":20}]'::jsonb),
+  '{"inserted":0,"updated":2}'::jsonb, 're-import of the fixture orders updates them');
+select is((select string_agg(l.id::text, ',' order by l.line_no)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U1' and l.line_no <= 2),
+  (select string_agg(x, ',') from unnest((string_to_array(current_setting('test.u1_lines'), ','))[1:2]) x),
+  'line ids are stable across a re-import (lines numbered 1..n in file order)');
+select is((select string_agg(format('%s:%s', l.line_no, l.quantity::int), ',' order by l.line_no)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U1'),
+  '1:7,2:8', 'lines are updated in place and the removed line 3 is deleted');
+select is((select format('%s|%s', l.description, l.unit_price)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U1' and l.line_no = 1),
+  'First|2.0000', 'line fields absent from the file keep their stored values');
+select is((select string_agg(format('%s:%s', l.line_no, l.quantity::int), ',' order by l.line_no)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U2'),
+  '20:9', 'explicit line numbers: line 20 updated, line 10 (not in the file) deleted');
+select is((select l.id::text
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-U2' and l.line_no = 20),
+  current_setting('test.u2_line20'), 'explicit line number keeps its line id');
+select is((select string_agg(l.id::text, ',' order by l.line_no)
+    from public.order_lines l join public.orders o on o.id = l.order_id where o.order_ref = 'SO-2'),
+  current_setting('test.so2_lines'), 'lines of orders not in the file are untouched');
+select is((select format('%s|%s|%s|%s|%s', destination, consignee, currency, due_date, late_penalty)
+    from public.orders where order_ref = 'SO-U1'),
+  'Hanoi|Cons A|USD|2027-01-15|t', 'header fields absent from the file keep their stored values');
+select is(public.import_master_data('orders', '[
+  {"order_ref":"SO-U1","customer_code":"C1","sku":"00123","quantity":7,"unit":"pcs","consignee":null,"due_date":"","late_penalty":null,"destination":"Hai Phong"}]'::jsonb),
+  '{"inserted":0,"updated":1}'::jsonb, 're-import with explicit empty header fields');
+select is((select format('%s|%s|%s|%s|%s', destination, coalesce(consignee, '<null>'), currency,
+    coalesce(due_date::text, '<null>'), late_penalty)
+    from public.orders where order_ref = 'SO-U1'),
+  'Hai Phong|<null>|USD|<null>|f',
+  'present-but-empty header fields are cleared (late_penalty to its default false); absent ones kept');
 
 select throws_ok($$select public.import_master_data('orders', '[
   {"order_ref":"SO-3","customer_code":"C1","sku":"00123","quantity":1},

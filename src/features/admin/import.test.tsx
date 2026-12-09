@@ -122,15 +122,34 @@ describe("ImportPage", () => {
     expect(h.rpc).not.toHaveBeenCalled();
   });
 
-  it("warns about overwrite when importing orders and switches the field set", async () => {
+  it("explains how re-imported orders are updated and switches the field set", async () => {
     mount();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "orders" } });
-    expect(screen.getByRole("note")).toHaveTextContent("Header fields the file leaves empty");
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Re-importing an order updates it");
+    expect(note).toHaveTextContent("lines missing from the file are removed");
+    expect(note).toHaveTextContent("Columns that are not in the file keep their saved values; empty cells clear them.");
     await upload("o.csv", "No.,Qty\nA,1");
     await screen.findByLabelText("Quantity *");
     expect(screen.getByLabelText("SKU *")).toHaveValue("0");
     expect(screen.getByLabelText("Quantity *")).toHaveValue("1");
+  });
+
+  it("sends null for a mapped but empty optional cell and omits unmapped optional fields", async () => {
+    mount();
+    fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "orders" } });
+    await upload(
+      "o.csv",
+      "order_ref,customer_code,sku,quantity,unit,currency,destination,consignee\nSO-1,C1,A,2,pcs,USD,SG,",
+    );
+    fireEvent.click(await importBtn());
+    await screen.findByText("1 added, 0 updated");
+    const [row] = rpcCalls("import_master_data")[0][1].rows as Record<string, unknown>[];
+    expect(row).toHaveProperty("consignee", null);
+    expect(row).not.toHaveProperty("due_date");
+    expect(row).not.toHaveProperty("late_penalty");
+    expect(JSON.parse(JSON.stringify(row))).toHaveProperty("consignee", null);
   });
 
   it("renders in Vietnamese", async () => {

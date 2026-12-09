@@ -148,10 +148,10 @@ export function ImportPage() {
           <div className="alert warning" role="note">
             <Icon name="alert" size={16} />
             <div>
-              <b>{t("Re-importing an order replaces it")}</b>
+              <b>{t("Re-importing an order updates it")}</b>
               <p>
                 {t(
-                  "Orders that already exist are overwritten, including their lines. Header fields the file leaves empty (destination, consignee, currency, due date) are cleared.",
+                  "Existing orders are updated in place. Lines are matched by line number, or by their order in the file when there is no line number column; lines missing from the file are removed. Columns that are not in the file keep their saved values; empty cells clear them.",
                 )}
               </p>
             </div>

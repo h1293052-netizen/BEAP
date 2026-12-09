@@ -49,8 +49,9 @@ export const en: Record<string, string> = {
   "Could not import this file. Try again.": "Could not import this file. Try again.",
   "{inserted} added, {updated} updated": "{inserted} added, {updated} updated",
   "Imported, but the audit record could not be saved.": "Imported, but the audit record could not be saved.",
-  "Re-importing an order replaces it": "Re-importing an order replaces it",
-  "Orders that already exist are overwritten, including their lines. Header fields the file leaves empty (destination, consignee, currency, due date) are cleared.": "Orders that already exist are overwritten, including their lines. Header fields the file leaves empty (destination, consignee, currency, due date) are cleared.",
+  "Re-importing an order updates it": "Re-importing an order updates it",
+  "Existing orders are updated in place. Lines are matched by line number, or by their order in the file when there is no line number column; lines missing from the file are removed. Columns that are not in the file keep their saved values; empty cells clear them.":
+    "Existing orders are updated in place. Lines are matched by line number, or by their order in the file when there is no line number column; lines missing from the file are removed. Columns that are not in the file keep their saved values; empty cells clear them.",
   "Match columns": "Match columns",
   "{file}: {count} data rows": "{file}: {count} data rows",
   "Not in file": "Not in file",

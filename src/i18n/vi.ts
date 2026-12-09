@@ -69,8 +69,9 @@ export const vi: Record<string, string> = {
   "Could not import this file. Try again.": "Không thể nhập tệp này. Hãy thử lại.",
   "{inserted} added, {updated} updated": "Đã thêm {inserted}, cập nhật {updated}",
   "Imported, but the audit record could not be saved.": "Đã nhập, nhưng không thể lưu bản ghi kiểm toán.",
-  "Re-importing an order replaces it": "Nhập lại đơn hàng sẽ ghi đè đơn đó",
-  "Orders that already exist are overwritten, including their lines. Header fields the file leaves empty (destination, consignee, currency, due date) are cleared.": "Các đơn hàng đã có sẽ bị ghi đè, kể cả các dòng hàng. Những trường tiêu đề mà tệp để trống (nơi đến, người nhận, tiền tệ, hạn giao) sẽ bị xóa.",
+  "Re-importing an order updates it": "Nhập lại đơn hàng sẽ cập nhật đơn đó",
+  "Existing orders are updated in place. Lines are matched by line number, or by their order in the file when there is no line number column; lines missing from the file are removed. Columns that are not in the file keep their saved values; empty cells clear them.":
+    "Các đơn hàng đã có được cập nhật tại chỗ. Dòng hàng được ghép theo số dòng, hoặc theo thứ tự trong tệp nếu không có cột số dòng; các dòng không còn trong tệp sẽ bị xóa. Các cột không có trong tệp giữ nguyên giá trị đã lưu; ô trống sẽ xóa giá trị.",
   "Match columns": "Ghép cột",
   "{file}: {count} data rows": "{file}: {count} dòng dữ liệu",
   "Not in file": "Không có trong tệp",
