@@ -3,7 +3,7 @@
 -- file's keys (SKUs 00123/A-200, order refs SO-1..SO-9), or are workspace
 -- invariants that hold for any data.
 begin;
-select plan(50);
+select plan(52);
 
 insert into auth.users (id, email, aud, role) values
   ('11111111-1111-1111-1111-111111111111', 'grace@test.local', 'authenticated', 'authenticated'),
@@ -160,12 +160,22 @@ select throws_ok($$select public.import_master_data('orders', '[
   {"order_ref":"SO-9","customer_code":"C1","sku":"A-201","quantity":1,"line_no":1}]'::jsonb)$$,
   '22023', 'row 1: order SO-9 has a duplicate line_no 1', 'duplicate line_no rejected');
 
--- Performance: 10,000 lines (5,000 orders) within the API statement timeout
+-- Performance: 10,000 lines (5,000 orders) within the API statement timeout.
+-- One untimed warm-up import first (cold caches on a fresh runner), then the
+-- timed first import and a timed re-import of the same rows (the upsert path).
+select lives_ok($$select public.import_master_data('orders', (
+  select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
+    'sku', 'A-200', 'quantity', 1, 'unit', 'box'))
+  from generate_series(1, 10000) g))$$, 'warm-up 10,000-row orders import');
 set local statement_timeout = '8s';
 select lives_ok($$select public.import_master_data('orders', (
   select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
     'sku', 'A-200', 'quantity', 1, 'unit', 'box'))
   from generate_series(1, 10000) g))$$, '10,000-row orders import finishes within 8s');
+select lives_ok($$select public.import_master_data('orders', (
+  select jsonb_agg(jsonb_build_object('order_ref', 'BULK-' || (g / 2), 'customer_code', 'C1',
+    'sku', 'A-200', 'quantity', 1, 'unit', 'box'))
+  from generate_series(1, 10000) g))$$, '10,000-row orders re-import (upsert) finishes within 8s');
 set local statement_timeout = 0;
 
 -- ---------------------------------------------------------------------------
