@@ -105,4 +105,5 @@ export const en: Record<string, string> = {
   "Could not reset the shared demo history.": "Could not reset the shared demo history.",
   "This page is for {role}.": "This page is for {role}.",
   "Sign in as {role} to open this.": "Sign in as {role} to open this.",
+  "This restores the preset's business records and removes demo actions from this session. It also resets the shared demo history (audit log and notifications) for all demo accounts, so everyone's demo activity is removed. Your role and preferences stay unchanged.": "This restores the preset's business records and removes demo actions from this session. It also resets the shared demo history (audit log and notifications) for all demo accounts, so everyone's demo activity is removed. Your role and preferences stay unchanged.",
 };

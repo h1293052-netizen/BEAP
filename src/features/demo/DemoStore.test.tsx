@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { act, renderHook, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ vi.mock("../../prefs/PreferencesProvider", () => ({
 import { I18nProvider } from "../../i18n";
 import { ToastProvider } from "../../ui";
 import { DemoStoreProvider, useDemo } from "./DemoStore";
+import { ResetConfirm } from "./DemoControls";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <MemoryRouter initialEntries={["/"]}>
@@ -142,5 +143,25 @@ describe("DemoStore failures show a translated toast", () => {
     act(() => result.current.notify("Issue", "SO-1", "Material Planning", "stock"));
     await settle();
     expect(screen.getByRole("status")).toHaveTextContent("Không thể gửi thông báo.");
+  });
+});
+
+describe("Reset sample data confirmation", () => {
+  it.each([
+    ["en", "It also resets the shared demo history (audit log and notifications) for all demo accounts"],
+    ["vi", "Thao tác cũng đặt lại lịch sử demo dùng chung (nhật ký kiểm tra và thông báo) cho tất cả tài khoản demo"],
+  ] as const)("warns in %s that the shared demo history is reset for everyone", (lang, text) => {
+    render(
+      <I18nProvider lang={lang}>
+        <MemoryRouter>
+          <ToastProvider>
+            <DemoStoreProvider>
+              <ResetConfirm />
+            </DemoStoreProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(screen.getByText(text, { exact: false })).toBeInTheDocument();
   });
 });

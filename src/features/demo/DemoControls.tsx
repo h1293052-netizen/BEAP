@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { viInterface } from "../../i18n/viInterface";
 import { Button, Field, Icon } from "../../ui";
 import { scenarios, type Scenario } from "./data";
@@ -37,7 +38,11 @@ export function DemoControls() {
 }
 
 /** Body of the reset confirmation. */
+const resetWarning =
+  "This restores the preset's business records and removes demo actions from this session. It also resets the shared demo history (audit log and notifications) for all demo accounts, so everyone's demo activity is removed. Your role and preferences stay unchanged.";
+
 export function ResetConfirm() {
+  const t = useT();
   const { scenario, lang } = useDemo();
   return (
     <>
@@ -49,11 +54,7 @@ export function ResetConfirm() {
           ? `Đặt lại về “${viInterface[scenario] || scenario}”?`
           : `Reset to “${scenario}”?`}
       </h3>
-      <p>
-        {lang === "vi"
-          ? "Thao tác này khôi phục các bản ghi nghiệp vụ của kịch bản và xóa các thao tác demo trong phiên này. Vai trò và tùy chọn của bạn được giữ nguyên."
-          : "This restores the preset's business records and removes demo actions from this session. Your role and preferences stay unchanged."}
-      </p>
+      <p>{t(resetWarning)}</p>
     </>
   );
 }

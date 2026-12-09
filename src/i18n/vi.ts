@@ -116,4 +116,5 @@ export const vi: Record<string, string> = {
   "Row": "Dòng",
   "Row numbers match the spreadsheet: row 1 is the header.": "Số dòng khớp với bảng tính: dòng 1 là dòng tiêu đề.",
   "This page is for {role}.": "Trang này dành cho {role}.",
+  "This restores the preset's business records and removes demo actions from this session. It also resets the shared demo history (audit log and notifications) for all demo accounts, so everyone's demo activity is removed. Your role and preferences stay unchanged.": "Thao tác này khôi phục các bản ghi nghiệp vụ của kịch bản và xóa các thao tác demo trong phiên này. Thao tác cũng đặt lại lịch sử demo dùng chung (nhật ký kiểm tra và thông báo) cho tất cả tài khoản demo, nên hoạt động demo của mọi người sẽ bị xóa. Vai trò và tùy chọn của bạn được giữ nguyên.",
 };
