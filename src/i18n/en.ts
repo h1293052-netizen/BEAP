@@ -98,4 +98,6 @@ export const en: Record<string, string> = {
   "1,200.50 (point for decimals)": "1,200.50 (point for decimals)",
   "1.200,50 (comma for decimals)": "1.200,50 (comma for decimals)",
   "In file: {raw}": "In file: {raw}",
+  "Row": "Row",
+  "Row numbers match the spreadsheet: row 1 is the header.": "Row numbers match the spreadsheet: row 1 is the header.",
 };

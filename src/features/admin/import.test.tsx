@@ -55,7 +55,8 @@ describe("ImportPage", () => {
     await upload("p.csv", "sku,description,other\nA1,Chair,pcs");
     const btn = await importBtn();
     expect(btn).toBeDisabled(); // unit is not matched
-    expect(screen.getByRole("alert")).toHaveTextContent("Row 1 · Unit: Required");
+    // Spreadsheet row numbers: the header is row 1, so the first data row is row 2.
+    expect(screen.getByRole("alert")).toHaveTextContent("Row 2 · Unit: Required");
     fireEvent.change(screen.getByLabelText("Unit *"), { target: { value: "2" } });
     expect(await importBtn()).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -65,7 +66,10 @@ describe("ImportPage", () => {
     mount();
     fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "orders" } });
     await upload("o.csv", "order_ref,customer_code,sku,quantity,unit,currency,destination,due_date\nSO-1,C1,A,12x,pcs,USD,SG,31/02/2027");
-    const row = (await screen.findAllByRole("row"))[1];
+    const [head, row] = await screen.findAllByRole("row");
+    expect(within(head).getAllByRole("columnheader")[0]).toHaveTextContent("Row");
+    expect(within(row).getAllByRole("cell")[0]).toHaveTextContent(/^2$/);
+    expect(screen.getByText("Row numbers match the spreadsheet: row 1 is the header.")).toBeInTheDocument();
     expect(within(row).getByText("Not a valid number")).toBeInTheDocument();
     expect(within(row).getByText("Use DD/MM/YYYY or YYYY-MM-DD")).toBeInTheDocument();
     expect(await importBtn()).toBeDisabled();
@@ -76,7 +80,8 @@ describe("ImportPage", () => {
     mount();
     await upload("p.csv", "sku,description,unit\nA,B,C");
     fireEvent.click(await importBtn());
-    expect(await screen.findByText("row 1: unknown customer code C9")).toBeInTheDocument();
+    // The server counts data rows; the page shows the same spreadsheet row as client errors.
+    expect(await screen.findByText("Row 2 · unknown customer code C9")).toBeInTheDocument();
     expect(screen.getByText(/Nothing was changed/)).toBeInTheDocument();
     expect(rpcCalls("log_action")).toHaveLength(0);
     expect(await importBtn()).toBeEnabled();

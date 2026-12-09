@@ -19,6 +19,15 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const PREVIEW_ROWS = 20;
 const SHOWN_ERRORS = 10;
 
+/** Spreadsheet row of a data row (1-based, as counted by validateRows and the server): the header is row 1. */
+const sheetRow = (dataRow: number) => dataRow + 1;
+
+/** Server errors name the data row ("row N: ..."); show them with the spreadsheet row, like client errors. */
+function splitServerRow(message: string): { row: number; rest: string } | null {
+  const m = /^row (\d+): (.*)$/s.exec(message);
+  return m ? { row: sheetRow(Number(m[1])), rest: m[2] } : null;
+}
+
 const kindLabels: Record<ImportKind, string> = {
   products: "Products",
   customers: "Customers",
@@ -237,7 +246,7 @@ export function ImportPage() {
                   <b>{t("{count} problems to fix before importing", { count: result.errors.length })}</b>
                   {result.errors.slice(0, SHOWN_ERRORS).map((e) => (
                     <p key={`${e.row}-${e.field}`}>
-                      {t("Row {row}", { row: e.row })} · {label(e.field)}: {t(e.message)}
+                      {t("Row {row}", { row: sheetRow(e.row) })} · {label(e.field)}: {t(e.message)}
                     </p>
                   ))}
                   {result.errors.length > SHOWN_ERRORS && (
@@ -251,7 +260,12 @@ export function ImportPage() {
                 <Icon name="alert" size={16} />
                 <div>
                   <b>{t("The server rejected this import. Nothing was changed.")}</b>
-                  <p>{serverError}</p>
+                  <p>
+                    {(() => {
+                      const r = splitServerRow(serverError);
+                      return r ? `${t("Row {row}", { row: r.row })} · ${r.rest}` : serverError;
+                    })()}
+                  </p>
                 </div>
               </div>
             )}
@@ -259,7 +273,7 @@ export function ImportPage() {
               <table>
                 <thead>
                   <tr>
-                    <th>#</th>
+                    <th>{t("Row")}</th>
                     {mappedFields.map((f) => (
                       <th key={f.key}>{t(f.label)}</th>
                     ))}
@@ -268,7 +282,7 @@ export function ImportPage() {
                 <tbody>
                   {loaded.rows.slice(0, PREVIEW_ROWS).map((cells, i) => (
                     <tr key={i}>
-                      <td>{i + 1}</td>
+                      <td>{sheetRow(i + 1)}</td>
                       {mappedFields.map((f) => {
                         const msg = errorAt(i + 1, f.key);
                         const raw = cells[mapping[f.key] as number] ?? "";
@@ -291,6 +305,7 @@ export function ImportPage() {
                 </tbody>
               </table>
             </div>
+            <small>{t("Row numbers match the spreadsheet: row 1 is the header.")}</small>
             {loaded.rows.length > PREVIEW_ROWS && (
               <small>{t("Showing the first {count} rows", { count: PREVIEW_ROWS })}</small>
             )}

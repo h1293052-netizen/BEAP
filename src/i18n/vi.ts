@@ -114,4 +114,6 @@ export const vi: Record<string, string> = {
   "1,200.50 (point for decimals)": "1,200.50 (dấu chấm thập phân)",
   "1.200,50 (comma for decimals)": "1.200,50 (dấu phẩy thập phân)",
   "In file: {raw}": "Trong tệp: {raw}",
+  "Row": "Dòng",
+  "Row numbers match the spreadsheet: row 1 is the header.": "Số dòng khớp với bảng tính: dòng 1 là dòng tiêu đề.",
 };
