@@ -5,7 +5,7 @@ import {
   guessMapping,
   importFields,
   parseCsv,
-  parseXlsx,
+  parseXlsxDetailed,
   validateRows,
   type ImportKind,
 } from "../../domain/import";
@@ -23,7 +23,7 @@ const kindLabels: Record<ImportKind, string> = {
   orders: "Orders (one row per line)",
 };
 
-type Loaded = { name: string; headers: string[]; rows: string[][] };
+type Loaded = { name: string; headers: string[]; rows: string[][]; formatsUnreadable: boolean };
 
 export function ImportPage() {
   const t = useT();
@@ -63,17 +63,20 @@ export function ImportPage() {
     if (file.size > MAX_BYTES) return setFileError(t("This file is over the 10 MB limit."));
     try {
       let table: string[][];
+      let formatsUnreadable = false;
       if (lower.endsWith(".csv")) {
         const text = await file.text();
         if (text.includes("�"))
           return setFileError(t("This file is not UTF-8 text. Save it as CSV UTF-8 and try again."));
         table = parseCsv(text);
       } else {
-        table = await parseXlsx(file);
+        const x = await parseXlsxDetailed(file);
+        table = x.rows;
+        formatsUnreadable = x.formatsUnreadable;
       }
       if (table.length < 2) return setFileError(t("The file has no data rows."));
       const [headers, ...rows] = table;
-      setLoaded({ name: file.name, headers, rows });
+      setLoaded({ name: file.name, headers, rows, formatsUnreadable });
       setMapping(guessMapping(headers, kind));
     } catch (e) {
       if (e instanceof CsvParseError)
@@ -192,6 +195,17 @@ export function ImportPage() {
 
           <Card>
             <h3>{t("Preview")}</h3>
+            {loaded.formatsUnreadable && (
+              <div className="alert warning" role="note">
+                <Icon name="alert" size={16} />
+                <div>
+                  <b>{t("Could not read cell formats")}</b>
+                  <p>
+                    {t("Check that codes with leading zeros (SKU, codes, order references) are correct before importing.")}
+                  </p>
+                </div>
+              </div>
+            )}
             {result.errors.length > 0 && (
               <div className="alert error" role="alert">
                 <Icon name="alert" size={16} />

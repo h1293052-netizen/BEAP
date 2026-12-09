@@ -57,24 +57,45 @@ export class CsvParseError extends Error {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+type PadMap = Map<string, { width: number; digits: string }>;
+
+const partPath = (target: string) => (target.startsWith("/") ? target.slice(1) : `xl/${target}`);
+
 /**
  * Zero-pad widths for number-typed cells of the first sheet, keyed "row,col"
  * (0-based). read-excel-file returns the stored number and drops the display
  * format, so a cell holding 123 formatted "00000" would read as "123". We read
- * the format ourselves from styles.xml and the sheet XML. Only pure zero-pad
- * formats ("0", "00", "00000", ...) are applied; anything else is left alone.
+ * the format ourselves from styles.xml and the sheet XML, locating the first
+ * sheet the way the parser does (first <sheet> in workbook.xml, its r:id looked
+ * up in workbook.xml.rels). Only pure zero-pad formats ("0", "00000", ...) are
+ * applied. Returns null when anything needed cannot be resolved or parsed.
  */
-async function zeroPadCells(file: File): Promise<Map<string, { width: number; digits: string }>> {
-  const out = new Map<string, { width: number; digits: string }>();
+async function zeroPadCells(file: File): Promise<PadMap | null> {
   try {
     const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
     const xml = (name: string) => {
       const f = files[name];
-      return f ? new DOMParser().parseFromString(strFromU8(f), "application/xml") : null;
+      if (!f) return null;
+      const doc = new DOMParser().parseFromString(strFromU8(f), "application/xml");
+      return doc.getElementsByTagName("parsererror").length ? null : doc;
     };
-    const styles = xml("xl/styles.xml");
-    const sheet = xml("xl/worksheets/sheet1.xml");
-    if (!styles || !sheet) return out;
+    const workbook = xml("xl/workbook.xml");
+    const rels = xml("xl/_rels/workbook.xml.rels");
+    const firstSheet = workbook?.getElementsByTagName("sheet")[0];
+    if (!workbook || !rels || !firstSheet) return null;
+    const relId = Array.from(firstSheet.attributes).find((a) => a.localName === "id")?.value;
+    let sheetPath: string | undefined;
+    let stylesPath = "xl/styles.xml";
+    for (const r of Array.from(rels.getElementsByTagName("Relationship"))) {
+      const type = r.getAttribute("Type") ?? "";
+      const target = r.getAttribute("Target") ?? "";
+      if (type.endsWith("/worksheet") && r.getAttribute("Id") === relId) sheetPath = partPath(target);
+      if (type.endsWith("/styles")) stylesPath = partPath(target);
+    }
+    const styles = xml(stylesPath);
+    const sheet = sheetPath ? xml(sheetPath) : null;
+    if (!styles || !sheet) return null;
+
     const custom = new Map<string, string>();
     for (const n of Array.from(styles.getElementsByTagName("numFmt")))
       custom.set(n.getAttribute("numFmtId") ?? "", n.getAttribute("formatCode") ?? "");
@@ -84,6 +105,7 @@ async function zeroPadCells(file: File): Promise<Map<string, { width: number; di
       const code = id === "1" ? "0" : (custom.get(id) ?? "");
       return /^0+$/.test(code) ? code.length : 0;
     };
+    const out: PadMap = new Map();
     for (const c of Array.from(sheet.getElementsByTagName("c"))) {
       const t = c.getAttribute("t");
       if (t && t !== "n") continue;
@@ -94,10 +116,10 @@ async function zeroPadCells(file: File): Promise<Map<string, { width: number; di
       const col = [...ref[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
       out.set(`${Number(ref[2]) - 1},${col}`, { width, digits });
     }
+    return out;
   } catch {
-    // Unreadable styles: fall back to the stored values.
+    return null;
   }
-  return out;
 }
 
 /**
@@ -105,19 +127,26 @@ async function zeroPadCells(file: File): Promise<Map<string, { width: number; di
  * stored in the file (parseNumber keeps them as text, so no float rounding);
  * a number-typed cell with a pure zero-pad format (123 shown as 00123) is
  * padded to match what the user sees. Text-typed cells keep their zeros.
+ * `formatsUnreadable` is true when the cell formats could not be read, so
+ * zero-padded codes may have lost their zeros; callers should warn.
  */
-export async function parseXlsx(file: File): Promise<string[][]> {
+export async function parseXlsxDetailed(file: File): Promise<{ rows: string[][]; formatsUnreadable: boolean }> {
   const data = await readSheet(file, { parseNumber: (s: string) => s });
   const pads = await zeroPadCells(file);
-  return data.map((row, r) =>
+  const rows = data.map((row, r) =>
     row.map((c, i) => {
-      const p = pads.get(`${r},${i}`);
+      const p = pads?.get(`${r},${i}`);
       if (p && String(c) === p.digits) return p.digits.padStart(p.width, "0");
       if (c === null || c === undefined) return "";
       if (c instanceof Date) return `${c.getUTCFullYear()}-${pad(c.getUTCMonth() + 1)}-${pad(c.getUTCDate())}`;
       return String(c);
     }),
   );
+  return { rows, formatsUnreadable: pads === null };
+}
+
+export async function parseXlsx(file: File): Promise<string[][]> {
+  return (await parseXlsxDetailed(file)).rows;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");

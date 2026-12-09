@@ -12,6 +12,7 @@ vi.mock("../../lib/supabase", () => ({ supabase: { rpc: h.rpc } }));
 
 import { I18nProvider } from "../../i18n";
 import { ToastProvider } from "../../ui";
+import { xlsx } from "../../domain/xlsxFixture";
 import { ImportPage } from "./ImportPage";
 
 const BOM = "﻿";
@@ -23,8 +24,8 @@ const mount = (lang: "en" | "vi" = "en") =>
       </ToastProvider>
     </I18nProvider>,
   );
-const upload = async (name: string, content: string, size?: number) => {
-  const file = new File([content], name);
+const upload = async (name: string, content: string | File, size?: number) => {
+  const file = typeof content === "string" ? new File([content], name) : content;
   if (size !== undefined) Object.defineProperty(file, "size", { value: size });
   fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
 };
@@ -87,6 +88,27 @@ describe("ImportPage", () => {
     expect(await screen.findByText(/quote that is never closed/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Import/ })).not.toBeInTheDocument();
     expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("warns on the preview when xlsx cell formats cannot be read, and keeps import enabled", async () => {
+    mount();
+    const rows =
+      `<row r="1"><c r="A1" t="inlineStr"><is><t>sku</t></is></c><c r="B1" t="inlineStr"><is><t>description</t></is></c><c r="C1" t="inlineStr"><is><t>unit</t></is></c></row>` +
+      `<row r="2"><c r="A2"><v>123</v></c><c r="B2" t="inlineStr"><is><t>Chair</t></is></c><c r="C2" t="inlineStr"><is><t>pcs</t></is></c></row>`;
+    await upload("p.xlsx", xlsx(rows, [], { noStyles: true }));
+    expect(await screen.findByText("Could not read cell formats")).toBeInTheDocument();
+    expect(await importBtn()).toBeEnabled();
+  });
+
+  it("does not warn for a readable xlsx", async () => {
+    mount();
+    const rows =
+      `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>` +
+      `<row r="2"><c r="A2" s="1"><v>123</v></c><c r="B2" t="s"><v>1</v></c><c r="C2" t="s"><v>2</v></c></row>`;
+    await upload("p.xlsx", xlsx(rows, ["sku", "description", "unit"]));
+    fireEvent.click(await importBtn());
+    await screen.findByText("1 added, 0 updated");
+    expect(h.rpc.mock.calls[0][1]).toMatchObject({ rows: [{ sku: "00123" }] });
   });
 
   it("rejects .xls, other types and files over 10 MB with a message", async () => {

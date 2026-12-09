@@ -1,6 +1,6 @@
-import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { CsvParseError, guessMapping, importFields, parseCsv, parseXlsx, validateRows, type ImportKind } from "./import";
+import { xlsx } from "./xlsxFixture";
+import { CsvParseError, guessMapping, importFields, parseCsv, parseXlsx, parseXlsxDetailed, validateRows, type ImportKind } from "./import";
 
 const BOM = "﻿";
 
@@ -127,23 +127,6 @@ describe("guessMapping", () => {
   });
 });
 
-// A minimal .xlsx built in memory (zip of the required parts).
-
-function xlsx(sheetData: string, sharedStrings: string[]): File {
-  const files = {
-    "[Content_Types].xml": `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
-    "_rels/.rels": `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    "xl/workbook.xml": `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
-    // Style 1 shows numbers with five digits (123 -> 00123); style 2 is a date.
-    "xl/styles.xml": `<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="00000"/></numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>`,
-    "xl/sharedStrings.xml": `<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${sharedStrings.map((s) => `<si><t>${s}</t></si>`).join("")}</sst>`,
-    "xl/worksheets/sheet1.xml": `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetData}</sheetData></worksheet>`,
-  };
-  const zipped = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
-  return new File([zipped.buffer as ArrayBuffer], "t.xlsx");
-}
-
 describe("parseXlsx", () => {
   const sheet = (
     `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c></row>` +
@@ -170,6 +153,22 @@ describe("parseXlsx", () => {
   it("keeps zero padding aligned when the data starts below row 1 and right of column A", async () => {
     const rows = await parseXlsx(xlsx(`<row r="2"><c r="B2" s="1"><v>45</v></c></row>`, []));
     expect(rows.flat()).toContain("00045");
+  });
+
+  it("pads using the first sheet in workbook order even when it is stored as sheet2.xml", async () => {
+    const f = xlsx(`<row r="1"><c r="A1" s="1"><v>123</v></c></row>`, [], { sheetFile: "sheet2.xml" });
+    const r = await parseXlsxDetailed(f);
+    expect(r).toEqual({ rows: [["00123"]], formatsUnreadable: false });
+  });
+
+  it("flags unreadable formats when styles.xml is missing and keeps stored values", async () => {
+    const f = xlsx(`<row r="1"><c r="A1"><v>123</v></c></row>`, [], { noStyles: true });
+    expect(await parseXlsxDetailed(f)).toEqual({ rows: [["123"]], formatsUnreadable: true });
+  });
+
+  it("rejects a file whose styles.xml is not valid XML (the page shows a read error)", async () => {
+    const f = xlsx(`<row r="1"><c r="A1"><v>5</v></c></row>`, [], { badStyles: true });
+    await expect(parseXlsxDetailed(f)).rejects.toBeTruthy();
   });
 
   it("feeds text SKUs from a sheet straight into validation unchanged", async () => {

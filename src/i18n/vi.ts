@@ -103,4 +103,6 @@ export const vi: Record<string, string> = {
   "Use a 3-letter currency code": "Dùng mã tiền tệ gồm 3 chữ cái",
   "Imported": "Đã nhập",
   "The CSV has a quote that is never closed (near row {row}). Fix the file and try again.": "Tệp CSV có dấu nháy không được đóng (gần dòng {row}). Hãy sửa tệp rồi thử lại.",
+  "Could not read cell formats": "Không đọc được định dạng ô",
+  "Check that codes with leading zeros (SKU, codes, order references) are correct before importing.": "Hãy kiểm tra các mã có số 0 đứng đầu (SKU, mã, mã đơn hàng) có đúng không trước khi nhập.",
 };
