@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -80,19 +81,30 @@ export function PreferencesProvider({
   const { profile, setProfile } = useAuth();
   const [prefs, setPrefs] = useState<Prefs>(readLocal);
 
+  // Last values the server confirmed, and saves still in flight (oldest first).
+  const confirmed = useRef<Prefs>(prefs);
+  const pending = useRef<Array<Partial<Prefs>>>([]);
+  const profileId = useRef<string | null>(null);
+  profileId.current = profile?.id ?? null;
+
   // Follow the signed-in profile; fall back to the stored signed-out prefs.
+  // Saves still in flight stay on top so a profile update cannot flick them back.
   useEffect(() => {
     if (profile) {
-      setPrefs({
+      const base: Prefs = {
         lang: profile.lang as Lang,
         theme: profile.theme as Theme,
         textSize: profile.text_size as TextSize,
         notifyActivity: profile.notify_activity,
         notifyPlanning: profile.notify_planning,
         weeklyEmail: profile.weekly_email,
-      });
+      };
+      confirmed.current = base;
+      setPrefs(pending.current.reduce<Prefs>((acc, patch) => ({ ...acc, ...patch }), base));
     } else {
-      setPrefs(readLocal());
+      pending.current = [];
+      confirmed.current = readLocal();
+      setPrefs(confirmed.current);
     }
   }, [profile]);
 
@@ -106,29 +118,41 @@ export function PreferencesProvider({
 
   const update = useCallback(
     async (patch: Partial<Prefs>): Promise<{ error?: Error }> => {
-      const previous = prefs;
       setPrefs((p) => ({ ...p, ...patch }));
-      if (!profile) {
+      const id = profileId.current;
+      if (!id) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readLocal(), ...patch }));
         return {};
       }
       const row: Database["public"]["Tables"]["profiles"]["Update"] = {};
       for (const [k, v] of Object.entries(patch))
         (row as Record<string, unknown>)[COLUMN[k as keyof Prefs]] = v;
+      pending.current.push(patch);
+      const settle = () => {
+        pending.current = pending.current.filter((x) => x !== patch);
+      };
       try {
-        const { error } = await supabase.from("profiles").update(row).eq("id", profile.id);
+        const { error } = await supabase.from("profiles").update(row).eq("id", id);
         if (error) throw error;
-        // Keep the provider-owned profile in step so a later profile load cannot revert it.
-        setProfile({ ...profile, ...row } as typeof profile);
+        confirmed.current = { ...confirmed.current, ...patch };
+        // Merge into the latest profile (not the one captured when the save
+        // began), so overlapping saves and later loads cannot revert it.
+        setProfile((latest) => ({ ...latest, ...row }) as typeof latest);
+        settle();
         return {};
       } catch (e) {
-        setPrefs(previous);
+        settle();
+        // Only this save's fields go back, to their last confirmed values.
+        const back: Partial<Prefs> = {};
+        for (const k of Object.keys(patch) as Array<keyof Prefs>)
+          (back as Record<string, unknown>)[k] = confirmed.current[k];
+        setPrefs((p) => ({ ...p, ...back }));
         const err = e instanceof Error ? e : new Error("Could not save preferences");
         onError?.(err);
         return { error: err };
       }
     },
-    [prefs, profile, setProfile, onError],
+    [setProfile, onError],
   );
 
   const value = useMemo(() => ({ ...prefs, update }), [prefs, update]);

@@ -6,8 +6,16 @@ test.describe("preferences", () => {
     await signInAs(page, "lan");
     await page.goto("/settings");
     try {
+      // Both saves must be committed before reloading, or the reload races the network.
+      const saved = () =>
+        page.waitForResponse(
+          (r) => r.url().includes("/rest/v1/profiles") && r.request().method() === "PATCH" && r.ok(),
+        );
+      const darkSaved = saved();
       await page.getByRole("button", { name: /Dark/ }).click();
+      const langSaved = saved();
       await page.getByRole("button", { name: /Tiếng Việt/ }).click();
+      await Promise.all([darkSaved, langSaved]);
       await expect(page.locator(".app")).toHaveClass(/dark/);
       await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible();
 

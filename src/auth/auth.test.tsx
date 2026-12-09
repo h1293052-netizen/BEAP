@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
     listener: null as null | ((event: string, session: unknown) => void),
     profileError: false,
     gate: null as null | Promise<void>,
+    saveGate: null as null | Promise<void>,
   };
   const auth = {
     getSession: vi.fn(async () => ({ data: { session: state.session } })),
@@ -38,9 +39,14 @@ const h = vi.hoisted(() => {
     chain.maybeSingle = async () => {
       if (state.gate) await state.gate;
       if (state.profileError) return { data: null, error: { message: "network" } };
-      return { data: state.profile, error: null };
+      return { data: state.profile ? { ...state.profile } : state.profile, error: null };
     };
-    chain.update = () => chain;
+    chain.update = () => ({
+      eq: async () => {
+        if (state.saveGate) await state.saveGate;
+        return { error: null };
+      },
+    });
     return chain;
   });
   return { state, auth, rpc, from };
@@ -50,7 +56,7 @@ vi.mock("../lib/supabase", () => ({
   supabase: { auth: h.auth, rpc: h.rpc, from: h.from },
 }));
 
-import { PreferencesProvider } from "../prefs/PreferencesProvider";
+import { PreferencesProvider, usePreferences } from "../prefs/PreferencesProvider";
 import { reportIfAccessDenied } from "./accessDenied";
 import { AccountDisabled, AuthError, AuthProvider, useAuth } from "./AuthProvider";
 import { LoginPage } from "./LoginPage";
@@ -343,5 +349,80 @@ describe("AuthProvider: account disabled during a session", () => {
     h.state.profileError = false;
     await becomeVisible();
     expect(screen.getByTestId("status")).toHaveTextContent("signedIn");
+  });
+});
+
+describe("AuthProvider: re-checks never undo a preference save", () => {
+  let api: ReturnType<typeof usePreferences>;
+  function Probe() {
+    api = usePreferences();
+    return <Status />;
+  }
+  const mount = async () => {
+    h.state.session = { user: { id: "u1", email: "grace@kodaflow.demo" } };
+    h.state.profile = { ...baseProfile };
+    render(
+      <AuthProvider>
+        <PreferencesProvider>
+          <Probe />
+        </PreferencesProvider>
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("signedIn"));
+  };
+  const recheckNow = () =>
+    act(async () => {
+      reportIfAccessDenied({ code: "42501", message: "not allowed: no active profile" });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+  it("an unchanged profile does not reset prefs while a save is in flight", async () => {
+    await mount();
+    let release!: () => void;
+    h.state.saveGate = new Promise<void>((r) => (release = r));
+    let saving!: Promise<unknown>;
+    act(() => {
+      saving = api.update({ lang: "vi" });
+    });
+    expect(api.lang).toBe("vi");
+    await recheckNow();
+    expect(api.lang).toBe("vi");
+    await act(async () => {
+      release();
+      await saving;
+    });
+    expect(api.lang).toBe("vi");
+  });
+
+  it("a re-check read that started before a save and lands after it does not bring back old prefs", async () => {
+    await mount();
+    let land!: () => void;
+    h.state.gate = new Promise<void>((r) => (land = r));
+    await recheckNow();
+    await act(async () => {
+      await api.update({ lang: "vi" });
+    });
+    expect(api.lang).toBe("vi");
+    await act(async () => {
+      land();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(api.lang).toBe("vi");
+  });
+
+  it("a disabled profile still locks when it lands after a save", async () => {
+    await mount();
+    let land!: () => void;
+    h.state.gate = new Promise<void>((r) => (land = r));
+    h.state.profile = { ...baseProfile, disabled: true };
+    await recheckNow();
+    await act(async () => {
+      await api.update({ lang: "vi" });
+    });
+    await act(async () => {
+      land();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("disabled");
   });
 });

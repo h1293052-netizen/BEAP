@@ -27,8 +27,11 @@ export type AuthValue = {
   signOut(): Promise<void>;
   /** Re-run the profile load after status "error". */
   retry(): void;
-  /** Replace the provider-owned profile (e.g. after saving preferences). */
-  setProfile(p: Profile): void;
+  /**
+   * Replace the provider-owned profile (e.g. after saving preferences). Pass a
+   * function to merge into the latest profile instead of one captured earlier.
+   */
+  setProfile(p: Profile | ((latest: Profile) => Profile)): void;
   /**
    * Feature code calls this with a failed request's error: an access-denied
    * error (42501, "no active profile") makes the provider re-check the
@@ -58,6 +61,11 @@ function signInFailure(error: { status?: number; code?: string; message?: string
   const status = error.status ?? 0;
   if (status >= 400 && status < 500 && status !== 408 && status !== 429) return "invalid";
   return "unavailable";
+}
+
+function sameProfile(a: Profile, b: Profile): boolean {
+  const ka = Object.keys(a) as Array<keyof Profile>;
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.is(a[k], b[k]));
 }
 
 /** `error` is set for a failed query; a missing row is `{ profile: null, error: false }`. */
@@ -92,10 +100,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastRecheck = useRef(0);
   const rechecking = useRef(false);
 
+  // The latest profile, and a counter that moves whenever the app itself
+  // changes it (a preference save), so a slower server read can be told apart.
+  const profileRef = useRef<Profile | null>(null);
+  const localEdits = useRef(0);
+
   const apply = useCallback((p: Profile | null) => {
+    profileRef.current = p;
     setProfile(p);
     setStatus(!p ? "signedOut" : p.disabled ? "disabled" : "signedIn");
   }, []);
+
+  const setProfileValue = useCallback<AuthValue["setProfile"]>(
+    (p) => {
+      localEdits.current++;
+      if (typeof p !== "function") return apply(p);
+      const latest = profileRef.current;
+      if (!latest) return;
+      const next = p(latest);
+      profileRef.current = next;
+      setProfile(next);
+    },
+    [apply],
+  );
 
   const load = useCallback(
     async (session: SessionLike) => {
@@ -128,12 +155,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     rechecking.current = true;
     lastRecheck.current = Date.now();
     const id = request.current;
+    const edits = localEdits.current;
     try {
       const { profile: p, error } = await fetchProfile(session.user.id);
       if (!alive.current || id !== request.current || error) return;
+      const current = profileRef.current;
       if (!p) {
+        profileRef.current = null;
         setProfile(null);
         setStatus("disabled");
+      } else if (current && sameProfile(current, p)) {
+        // Nothing changed: keep the same object so nothing downstream resets.
+      } else if (current && !p.disabled && edits !== localEdits.current) {
+        // The read began before a local save committed: it may be older than
+        // what the app holds, so it must not replace the profile.
       } else apply(p);
     } finally {
       rechecking.current = false;
@@ -235,8 +270,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reportAccessError = useCallback((error: unknown) => void reportIfAccessDenied(error), []);
 
   const value = useMemo(
-    () => ({ status, profile, signIn, signOut, retry, setProfile: apply, reportAccessError }),
-    [status, profile, signIn, signOut, retry, apply, reportAccessError],
+    () => ({ status, profile, signIn, signOut, retry, setProfile: setProfileValue, reportAccessError }),
+    [status, profile, signIn, signOut, retry, setProfileValue, reportAccessError],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
