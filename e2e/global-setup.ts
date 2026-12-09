@@ -37,6 +37,14 @@ export default async function globalSetup() {
   const admin = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // Specs change language and theme on shared accounts: start every run from the defaults.
+  const { error: prefError } = await admin
+    .from("profiles")
+    .update({ lang: "en", theme: "light", text_size: "default" })
+    .in("role", ["shipping_staff", "shipping_head", "planner", "planning_supervisor", "warehouse"])
+    .eq("workspace", "demo");
+  if (prefError) throw new Error(`reset preferences failed: ${prefError.message}`);
+
   for (let page = 1; ; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (error) throw new Error(`listUsers failed: ${error.message}`);

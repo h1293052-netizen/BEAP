@@ -5,20 +5,22 @@ test.describe("preferences", () => {
   test("Vietnamese and dark mode survive a reload", async ({ page }) => {
     await signInAs(page, "lan");
     await page.goto("/settings");
-    await page.getByRole("button", { name: /Tiếng Việt/ }).click();
-    await page.getByRole("button", { name: /Dark/ }).click();
-    await expect(page.locator(".app")).toHaveClass(/dark/);
-    await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible();
+    try {
+      await page.getByRole("button", { name: /Dark/ }).click();
+      await page.getByRole("button", { name: /Tiếng Việt/ }).click();
+      await expect(page.locator(".app")).toHaveClass(/dark/);
+      await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible();
 
-    await page.reload();
-    await expect(page.locator(".app")).toHaveClass(/dark/);
-    await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible();
-
-    // Put the shared demo account back the way it was.
-    await page.getByRole("button", { name: /English/ }).click();
-    await page.getByRole("button", { name: /Light|Sáng/ }).click();
-    await expect(page.locator(".app")).not.toHaveClass(/dark/);
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+      await page.reload();
+      await expect(page.locator(".app")).toHaveClass(/dark/);
+      await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible();
+    } finally {
+      // The demo accounts are shared: put the preferences back whatever happened.
+      await page.getByRole("button", { name: /^English/ }).click();
+      await page.getByRole("button", { name: /^Light|^Sáng/ }).click();
+      await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+      await expect(page.locator(".app")).not.toHaveClass(/dark/);
+    }
   });
 
   test("at 390 px the menu drawer opens and closes", async ({ page }) => {
